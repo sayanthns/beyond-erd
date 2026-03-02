@@ -1,0 +1,2712 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BYOND — Solution Architecture</title>
+<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg:      #F7F6F3;
+    --ink:     #111110;
+    --mid:     #888884;
+    --light:   #E4E3DF;
+    --accent:  #FF5C1A;
+    --white:   #FFFFFF;
+    --font:    'Montserrat', sans-serif;
+  }
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: var(--font);
+    background: var(--bg);
+    color: var(--ink);
+    min-height: 100vh;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* ── NAV ─────────────────────────────────────────────── */
+  nav {
+    position: sticky;
+    top: 0;
+    z-index: 100;
+    background: var(--bg);
+    border-bottom: 1px solid var(--light);
+    padding: 0 48px;
+    display: flex;
+    align-items: center;
+    height: 60px;
+    gap: 40px;
+  }
+
+  .logo {
+    font-size: 15px;
+    font-weight: 800;
+    letter-spacing: 3px;
+    color: var(--ink);
+    text-transform: uppercase;
+    flex-shrink: 0;
+  }
+  .logo em {
+    color: var(--accent);
+    font-style: normal;
+  }
+
+  .nav-divider {
+    width: 1px;
+    height: 20px;
+    background: var(--light);
+    flex-shrink: 0;
+  }
+
+  .tabs {
+    display: flex;
+    gap: 4px;
+    flex: 1;
+  }
+
+  .tab-btn {
+    font-family: var(--font);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.8px;
+    text-transform: uppercase;
+    color: var(--mid);
+    background: transparent;
+    border: none;
+    padding: 8px 14px;
+    cursor: pointer;
+    border-radius: 4px;
+    transition: all 0.15s ease;
+    white-space: nowrap;
+  }
+  .tab-btn:hover { color: var(--ink); background: var(--light); }
+  .tab-btn.active {
+    color: var(--accent);
+    background: transparent;
+  }
+  .tab-btn.active::after {
+    content: '';
+    display: block;
+    height: 2px;
+    background: var(--accent);
+    margin-top: 4px;
+    border-radius: 1px;
+  }
+
+  /* ── PAGE ────────────────────────────────────────────── */
+  .page { display: none; padding: 64px 48px; max-width: 1140px; margin: 0 auto; }
+  .page.active { display: block; }
+
+  .page-header {
+    margin-bottom: 56px;
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    padding-bottom: 32px;
+    border-bottom: 1px solid var(--light);
+  }
+
+  .page-title {
+    font-size: 36px;
+    font-weight: 800;
+    letter-spacing: -1px;
+    line-height: 1;
+    color: var(--ink);
+  }
+  .page-title span { color: var(--accent); }
+
+  .page-meta {
+    font-size: 12px;
+    color: var(--mid);
+    font-weight: 500;
+    letter-spacing: 0.5px;
+    text-align: right;
+    line-height: 1.8;
+  }
+
+  /* ── SECTION LABEL ───────────────────────────────────── */
+  .label {
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    color: var(--mid);
+    margin-bottom: 20px;
+  }
+  .label-accent { color: var(--accent); }
+
+  /* ── UTILITY ──────────────────────────────────────────── */
+  .gap-sm  { height: 24px; }
+  .gap-md  { height: 40px; }
+  .gap-lg  { height: 56px; }
+
+  hr.thin  { border: none; border-top: 1px solid var(--light); margin: 40px 0; }
+
+  /* ═══════════════════════════════════════════
+     DIAGRAM 1 — ARCHITECTURE
+  ═══════════════════════════════════════════ */
+
+  .arch-layers { display: flex; flex-direction: column; gap: 0; }
+
+  .arch-layer {
+    border: 1px solid var(--light);
+    border-bottom: none;
+    padding: 28px 32px;
+    background: var(--white);
+    position: relative;
+  }
+  .arch-layer:first-child { border-radius: 8px 8px 0 0; }
+  .arch-layer:last-child  { border-bottom: 1px solid var(--light); border-radius: 0 0 8px 8px; }
+
+  .arch-layer-label {
+    font-size: 9px;
+    font-weight: 700;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    color: var(--mid);
+    margin-bottom: 18px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .arch-layer-label::after {
+    content: '';
+    flex: 1;
+    height: 1px;
+    background: var(--light);
+  }
+
+  .layer-mark {
+    display: inline-block;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--accent);
+    flex-shrink: 0;
+  }
+
+  .arch-boxes {
+    display: grid;
+    gap: 12px;
+  }
+
+  .arch-box {
+    border: 1px solid var(--light);
+    padding: 18px 20px;
+    border-radius: 6px;
+    background: var(--bg);
+    transition: border-color 0.15s;
+    cursor: default;
+  }
+  .arch-box:hover { border-color: var(--ink); }
+  .arch-box h4 {
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--ink);
+    margin-bottom: 4px;
+    letter-spacing: -0.2px;
+  }
+  .arch-box p {
+    font-size: 11px;
+    color: var(--mid);
+    line-height: 1.5;
+    font-weight: 400;
+  }
+
+  .arch-connector {
+    display: flex;
+    align-items: center;
+    padding: 12px 32px;
+    background: var(--light);
+    gap: 12px;
+  }
+  .arch-connector span {
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    color: var(--mid);
+  }
+  .conn-line {
+    flex: 1;
+    height: 1px;
+    background: repeating-linear-gradient(90deg, var(--mid) 0, var(--mid) 4px, transparent 4px, transparent 8px);
+  }
+
+  /* ═══════════════════════════════════════════
+     DIAGRAM 2 — BATCH FLOW
+  ═══════════════════════════════════════════ */
+
+  .flow-steps {
+    display: grid;
+    gap: 2px;
+  }
+
+  .flow-step {
+    display: grid;
+    grid-template-columns: 48px 1fr;
+    gap: 0;
+    background: var(--white);
+    border: 1px solid var(--light);
+    border-bottom: none;
+    transition: background 0.15s;
+    cursor: default;
+  }
+  .flow-step:first-child { border-radius: 8px 8px 0 0; }
+  .flow-step:last-child  { border-bottom: 1px solid var(--light); border-radius: 0 0 8px 8px; }
+  .flow-step:hover { background: #FAFAF8; }
+
+  .step-num {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 13px;
+    font-weight: 800;
+    color: var(--light);
+    border-right: 1px solid var(--light);
+    letter-spacing: -0.5px;
+    transition: color 0.15s;
+  }
+  .flow-step:hover .step-num { color: var(--accent); }
+
+  .step-body {
+    padding: 18px 24px;
+    display: flex;
+    gap: 24px;
+    align-items: flex-start;
+  }
+  .step-body h4 {
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--ink);
+    min-width: 160px;
+    padding-top: 1px;
+    flex-shrink: 0;
+  }
+  .step-body p {
+    font-size: 11px;
+    color: var(--mid);
+    line-height: 1.6;
+    font-weight: 400;
+  }
+
+  /* Alert bands */
+  .alert-row {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 2px;
+    margin: 8px 0;
+  }
+
+  .alert-cell {
+    background: var(--white);
+    border: 1px solid var(--light);
+    padding: 20px 16px;
+    text-align: center;
+    cursor: default;
+    transition: all 0.15s;
+    position: relative;
+    overflow: hidden;
+  }
+  .alert-cell::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 3px;
+    background: var(--light);
+    transition: background 0.15s;
+  }
+  .alert-cell:hover { background: #FAFAF8; }
+  .alert-cell:hover::before { background: var(--accent); }
+
+  .alert-cell .days {
+    font-size: 28px;
+    font-weight: 800;
+    color: var(--ink);
+    letter-spacing: -1px;
+    line-height: 1;
+    margin-bottom: 4px;
+  }
+  .alert-cell .level {
+    font-size: 9px;
+    font-weight: 700;
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
+    color: var(--mid);
+    margin-bottom: 10px;
+  }
+  .alert-cell .action {
+    font-size: 10.5px;
+    color: var(--mid);
+    line-height: 1.5;
+    font-weight: 400;
+  }
+
+  .alert-cell.critical .days { color: var(--accent); }
+  .alert-cell.critical::before { background: var(--accent); }
+  .alert-cell.critical .level { color: var(--accent); }
+
+  /* ═══════════════════════════════════════════
+     DIAGRAM 3 — WORKFLOWS
+  ═══════════════════════════════════════════ */
+
+  .wf-layout {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 2px;
+  }
+
+  .wf-group {
+    background: var(--white);
+    border: 1px solid var(--light);
+    padding: 28px;
+  }
+
+  .wf-group-head {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding-bottom: 20px;
+    border-bottom: 1px solid var(--light);
+    margin-bottom: 20px;
+  }
+  .wf-group-num {
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 1px;
+    color: var(--accent);
+  }
+  .wf-group-head h3 {
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--ink);
+    letter-spacing: -0.3px;
+  }
+  .wf-group-head p {
+    font-size: 10px;
+    color: var(--mid);
+    margin-top: 2px;
+    font-weight: 400;
+  }
+
+  .wf-list { display: flex; flex-direction: column; gap: 0; }
+
+  .wf-item {
+    display: grid;
+    grid-template-columns: 52px 1fr;
+    gap: 0;
+    border-top: 1px solid var(--light);
+    padding: 14px 0;
+    cursor: default;
+    transition: all 0.15s;
+  }
+  .wf-item:hover .wf-id { color: var(--accent); }
+  .wf-item:first-child { border-top: none; padding-top: 0; }
+
+  .wf-id {
+    font-size: 10px;
+    font-weight: 700;
+    color: var(--light);
+    letter-spacing: 0.5px;
+    padding-top: 2px;
+    transition: color 0.15s;
+  }
+  .wf-name {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--ink);
+    margin-bottom: 3px;
+    letter-spacing: -0.2px;
+  }
+  .wf-desc {
+    font-size: 11px;
+    color: var(--mid);
+    line-height: 1.5;
+    font-weight: 400;
+  }
+  .wf-trigger {
+    font-size: 10px;
+    color: var(--mid);
+    font-style: italic;
+    margin-top: 4px;
+    font-weight: 400;
+  }
+
+  /* ═══════════════════════════════════════════
+     DIAGRAM 4 — INTEGRATION MAP
+  ═══════════════════════════════════════════ */
+
+  .int-table-wrap {
+    border: 1px solid var(--light);
+    border-radius: 8px;
+    overflow: hidden;
+  }
+
+  .int-table {
+    width: 100%;
+    border-collapse: collapse;
+  }
+  .int-table th {
+    font-size: 9px;
+    font-weight: 700;
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
+    color: var(--mid);
+    padding: 14px 20px;
+    text-align: left;
+    background: var(--bg);
+    border-bottom: 1px solid var(--light);
+  }
+  .int-table td {
+    font-size: 11.5px;
+    color: var(--ink);
+    padding: 14px 20px;
+    border-bottom: 1px solid var(--light);
+    vertical-align: middle;
+    line-height: 1.5;
+    font-weight: 400;
+  }
+  .int-table tr:last-child td { border-bottom: none; }
+  .int-table tr:hover td { background: #FAFAF8; }
+
+  .dir-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.5px;
+    padding: 4px 10px;
+    border-radius: 3px;
+    border: 1px solid var(--light);
+    color: var(--mid);
+    background: var(--bg);
+    white-space: nowrap;
+  }
+  .dir-badge.out { color: var(--accent); border-color: var(--accent); background: #FFF5F0; }
+  .dir-badge.in  { color: var(--ink);   border-color: var(--ink);   background: #F0F0EE; }
+  .dir-badge.bi  { color: var(--mid);   border-color: var(--mid);    background: var(--bg); }
+
+  .ext-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 2px;
+    margin-top: 2px;
+  }
+  .ext-card {
+    background: var(--white);
+    border: 1px solid var(--light);
+    padding: 20px;
+    cursor: default;
+    transition: border-color 0.15s;
+  }
+  .ext-card:hover { border-color: var(--ink); }
+  .ext-card .ext-icon { font-size: 20px; margin-bottom: 10px; }
+  .ext-card h5 { font-size: 11px; font-weight: 700; color: var(--ink); margin-bottom: 4px; }
+  .ext-card p  { font-size: 10.5px; color: var(--mid); line-height: 1.5; font-weight: 400; }
+
+  /* ═══════════════════════════════════════════
+     DIAGRAM 5 — RECALL
+  ═══════════════════════════════════════════ */
+
+  .recall-steps { display: flex; flex-direction: column; gap: 0; }
+
+  .recall-step {
+    display: grid;
+    grid-template-columns: 60px 1fr;
+    gap: 0;
+    border: 1px solid var(--light);
+    border-bottom: none;
+    background: var(--white);
+    transition: background 0.15s;
+    cursor: default;
+  }
+  .recall-step:first-child { border-radius: 8px 8px 0 0; }
+  .recall-step:last-child  { border-bottom: 1px solid var(--light); border-radius: 0 0 8px 8px; }
+  .recall-step:hover { background: #FAFAF8; }
+
+  .recall-index {
+    border-right: 1px solid var(--light);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 20px 0;
+  }
+  .recall-num {
+    font-size: 18px;
+    font-weight: 800;
+    color: var(--light);
+    letter-spacing: -0.5px;
+    transition: color 0.15s;
+  }
+  .recall-step:hover .recall-num { color: var(--accent); }
+
+  .recall-body {
+    padding: 20px 28px;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 24px;
+    align-items: start;
+  }
+  .recall-body h4 {
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--ink);
+    margin-bottom: 4px;
+    letter-spacing: -0.2px;
+  }
+  .recall-body p {
+    font-size: 11px;
+    color: var(--mid);
+    line-height: 1.6;
+    font-weight: 400;
+  }
+
+  .recall-tag {
+    display: inline-block;
+    margin-top: 8px;
+    font-size: 9px;
+    font-weight: 700;
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
+    padding: 3px 8px;
+    border: 1px solid var(--light);
+    border-radius: 2px;
+    color: var(--mid);
+  }
+  .recall-tag.accent { color: var(--accent); border-color: var(--accent); }
+
+  /* ═══════════════════════════════════════════
+     DIAGRAM 6 — TIMELINE
+  ═══════════════════════════════════════════ */
+
+  .tl-grid-wrap {
+    overflow-x: auto;
+  }
+
+  .tl-grid {
+    display: grid;
+    grid-template-columns: 160px repeat(10, 1fr);
+    gap: 2px;
+    min-width: 800px;
+  }
+
+  .tl-header-cell {
+    font-size: 9px;
+    font-weight: 700;
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
+    color: var(--mid);
+    text-align: center;
+    padding: 10px 4px;
+    background: var(--bg);
+    border-bottom: 1px solid var(--light);
+  }
+  .tl-label-cell {
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--ink);
+    padding: 0 16px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    min-height: 56px;
+    border-right: 1px solid var(--light);
+    letter-spacing: -0.3px;
+  }
+  .tl-label-cell span {
+    font-size: 10px;
+    color: var(--mid);
+    font-weight: 400;
+    margin-top: 2px;
+  }
+
+  .tl-cell {
+    min-height: 56px;
+    border-radius: 3px;
+    position: relative;
+  }
+  .tl-empty { background: transparent; }
+  .tl-bar {
+    background: var(--ink);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 9px;
+    font-weight: 700;
+    color: var(--bg);
+    letter-spacing: 0.5px;
+    cursor: default;
+    transition: all 0.15s;
+    text-align: center;
+    padding: 4px 2px;
+    line-height: 1.3;
+  }
+  .tl-bar:hover { background: var(--accent); }
+  .tl-bar.accent-bar { background: var(--accent); }
+
+  .tl-milestone {
+    font-size: 14px;
+    position: absolute;
+    bottom: -3px;
+    right: 4px;
+  }
+
+  .tl-legend {
+    display: flex;
+    gap: 24px;
+    margin-top: 24px;
+    flex-wrap: wrap;
+  }
+  .tl-legend-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 11px;
+    color: var(--mid);
+    font-weight: 400;
+  }
+  .tl-dot {
+    width: 12px; height: 12px;
+    border-radius: 2px;
+    background: var(--ink);
+  }
+  .tl-dot.accent { background: var(--accent); }
+
+  .milestone-row {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 2px;
+    margin-top: 24px;
+  }
+  .milestone-card {
+    background: var(--white);
+    border: 1px solid var(--light);
+    padding: 16px;
+    cursor: default;
+    transition: border-color 0.15s;
+  }
+  .milestone-card:hover { border-color: var(--ink); }
+  .milestone-card .wk {
+    font-size: 22px;
+    font-weight: 800;
+    letter-spacing: -0.5px;
+    color: var(--ink);
+    line-height: 1;
+    margin-bottom: 6px;
+  }
+  .milestone-card:last-child .wk { color: var(--accent); }
+  .milestone-card p {
+    font-size: 11px;
+    color: var(--mid);
+    line-height: 1.5;
+    font-weight: 400;
+  }
+
+  /* ═══════════════════════════════════════════
+     DASHBOARD
+  ═══════════════════════════════════════════ */
+
+  /* full-width override for dashboard */
+  #dashboard { max-width: 100%; padding: 0; }
+
+  .db-shell {
+    display: grid;
+    grid-template-columns: 220px 1fr;
+    min-height: calc(100vh - 60px);
+  }
+
+  /* ── Sidebar ── */
+  .db-sidebar {
+    border-right: 1px solid var(--light);
+    background: var(--white);
+    padding: 28px 0;
+    display: flex;
+    flex-direction: column;
+    position: sticky;
+    top: 60px;
+    height: calc(100vh - 60px);
+    overflow-y: auto;
+  }
+
+  .db-sidebar-section {
+    padding: 0 20px;
+    margin-bottom: 28px;
+  }
+  .db-sidebar-label {
+    font-size: 9px;
+    font-weight: 700;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    color: var(--mid);
+    margin-bottom: 10px;
+    padding: 0 4px;
+  }
+
+  .db-branch-btn {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 12px;
+    border: none;
+    background: transparent;
+    font-family: var(--font);
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--mid);
+    cursor: pointer;
+    border-radius: 6px;
+    text-align: left;
+    transition: all 0.15s;
+    margin-bottom: 2px;
+  }
+  .db-branch-btn:hover { background: var(--bg); color: var(--ink); }
+  .db-branch-btn.active { background: var(--ink); color: var(--white); }
+  .db-branch-btn.active .branch-dot { background: var(--accent); }
+
+  .branch-dot {
+    width: 7px; height: 7px;
+    border-radius: 50%;
+    background: var(--light);
+    flex-shrink: 0;
+    transition: background 0.15s;
+  }
+  .branch-dot.ok    { background: #3AAA6A; }
+  .branch-dot.warn  { background: var(--accent); }
+  .branch-dot.crit  { background: #CC2200; }
+
+  .branch-name { flex: 1; }
+  .branch-alert-count {
+    font-size: 10px;
+    font-weight: 700;
+    padding: 2px 7px;
+    border-radius: 10px;
+    background: rgba(255,92,26,0.12);
+    color: var(--accent);
+  }
+  .db-branch-btn.active .branch-alert-count {
+    background: rgba(255,92,26,0.25);
+    color: #FFAA88;
+  }
+
+  .db-sidebar-footer {
+    margin-top: auto;
+    padding: 16px 20px;
+    border-top: 1px solid var(--light);
+  }
+  .db-sidebar-footer p {
+    font-size: 10px;
+    color: var(--mid);
+    line-height: 1.6;
+    font-weight: 400;
+  }
+
+  /* ── Main area ── */
+  .db-main {
+    background: var(--bg);
+    overflow-y: auto;
+  }
+
+  .db-topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 20px 32px;
+    background: var(--white);
+    border-bottom: 1px solid var(--light);
+    position: sticky;
+    top: 0;
+    z-index: 10;
+    gap: 16px;
+  }
+  .db-topbar-left { display: flex; align-items: center; gap: 16px; }
+  .db-branch-title {
+    font-size: 16px;
+    font-weight: 800;
+    letter-spacing: -0.5px;
+    color: var(--ink);
+  }
+  .db-branch-meta {
+    font-size: 11px;
+    color: var(--mid);
+    font-weight: 400;
+  }
+  .db-status-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.5px;
+    padding: 5px 12px;
+    border-radius: 20px;
+    border: 1px solid var(--light);
+    color: var(--mid);
+    text-transform: uppercase;
+  }
+  .db-status-pill.ok   { color: #3AAA6A; border-color: #3AAA6A; background: #F0FBF5; }
+  .db-status-pill.warn { color: var(--accent); border-color: var(--accent); background: #FFF5F0; }
+  .db-status-pill.crit { color: #CC2200; border-color: #CC2200; background: #FFF0EE; }
+
+  .db-topbar-right { display: flex; align-items: center; gap: 8px; }
+  .db-time {
+    font-size: 11px;
+    color: var(--mid);
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* ── KPI strip ── */
+  .db-kpi-strip {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 1px;
+    background: var(--light);
+    border-bottom: 1px solid var(--light);
+  }
+  .db-kpi {
+    background: var(--white);
+    padding: 20px 24px;
+    cursor: default;
+    transition: background 0.15s;
+  }
+  .db-kpi:hover { background: #FAFAF8; }
+  .db-kpi-label {
+    font-size: 9px;
+    font-weight: 700;
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
+    color: var(--mid);
+    margin-bottom: 8px;
+  }
+  .db-kpi-val {
+    font-size: 26px;
+    font-weight: 800;
+    color: var(--ink);
+    letter-spacing: -1px;
+    line-height: 1;
+    margin-bottom: 6px;
+  }
+  .db-kpi-val.accent { color: var(--accent); }
+  .db-kpi-val.green  { color: #3AAA6A; }
+  .db-kpi-val.red    { color: #CC2200; }
+  .db-kpi-sub {
+    font-size: 10.5px;
+    color: var(--mid);
+    font-weight: 400;
+    line-height: 1.4;
+  }
+  .db-kpi-delta {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    font-size: 10px;
+    font-weight: 700;
+    padding: 2px 6px;
+    border-radius: 3px;
+    margin-top: 4px;
+  }
+  .db-kpi-delta.up   { background: #F0FBF5; color: #3AAA6A; }
+  .db-kpi-delta.down { background: #FFF5F0; color: var(--accent); }
+
+  /* ── Content grid ── */
+  .db-content { padding: 24px 32px; display: flex; flex-direction: column; gap: 24px; }
+
+  .db-row { display: grid; gap: 16px; }
+  .db-row-2 { grid-template-columns: 1fr 1fr; }
+  .db-row-3 { grid-template-columns: 1fr 1fr 1fr; }
+  .db-row-60-40 { grid-template-columns: 3fr 2fr; }
+
+  .db-card {
+    background: var(--white);
+    border: 1px solid var(--light);
+    border-radius: 8px;
+    overflow: hidden;
+  }
+  .db-card-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 16px 20px;
+    border-bottom: 1px solid var(--light);
+  }
+  .db-card-title {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.5px;
+    text-transform: uppercase;
+    color: var(--ink);
+  }
+  .db-card-action {
+    font-size: 10px;
+    font-weight: 600;
+    color: var(--mid);
+    letter-spacing: 0.5px;
+    cursor: pointer;
+    text-transform: uppercase;
+    transition: color 0.15s;
+    background: none;
+    border: none;
+    font-family: var(--font);
+  }
+  .db-card-action:hover { color: var(--accent); }
+  .db-card-body { padding: 20px; }
+
+  /* ── Expiry table ── */
+  .expiry-table { width: 100%; border-collapse: collapse; }
+  .expiry-table th {
+    font-size: 9px;
+    font-weight: 700;
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
+    color: var(--mid);
+    text-align: left;
+    padding: 0 12px 10px;
+    border-bottom: 1px solid var(--light);
+  }
+  .expiry-table td {
+    font-size: 11.5px;
+    color: var(--ink);
+    padding: 11px 12px;
+    border-bottom: 1px solid var(--light);
+    vertical-align: middle;
+    font-weight: 400;
+  }
+  .expiry-table tr:last-child td { border-bottom: none; }
+  .expiry-table tr:hover td { background: #FAFAF8; }
+
+  .exp-badge {
+    display: inline-block;
+    font-size: 9px;
+    font-weight: 700;
+    letter-spacing: 1px;
+    padding: 3px 8px;
+    border-radius: 3px;
+    text-transform: uppercase;
+  }
+  .exp-badge.ok   { background: #F0FBF5; color: #3AAA6A; }
+  .exp-badge.warn { background: #FFF5F0; color: var(--accent); }
+  .exp-badge.urg  { background: #FFF0EE; color: #CC2200; }
+
+  .days-bar-wrap { display: flex; align-items: center; gap: 8px; }
+  .days-bar {
+    flex: 1;
+    height: 4px;
+    background: var(--light);
+    border-radius: 2px;
+    overflow: hidden;
+  }
+  .days-bar-fill {
+    height: 100%;
+    border-radius: 2px;
+    background: var(--ink);
+    transition: width 0.4s ease;
+  }
+  .days-bar-fill.ok   { background: #3AAA6A; }
+  .days-bar-fill.warn { background: var(--accent); }
+  .days-bar-fill.urg  { background: #CC2200; }
+  .days-num {
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--ink);
+    min-width: 28px;
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* ── Mini bar chart ── */
+  .mini-chart {
+    display: flex;
+    align-items: flex-end;
+    gap: 4px;
+    height: 64px;
+    padding: 0 0 4px;
+  }
+  .mini-bar-col { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+  .mini-bar {
+    width: 100%;
+    background: var(--light);
+    border-radius: 2px 2px 0 0;
+    transition: background 0.15s;
+    cursor: default;
+    min-height: 2px;
+  }
+  .mini-bar.filled { background: var(--ink); }
+  .mini-bar.accent-fill { background: var(--accent); }
+  .mini-bar-col:hover .mini-bar.filled { background: var(--accent); }
+  .mini-bar-label { font-size: 9px; color: var(--mid); font-weight: 600; white-space: nowrap; }
+
+  /* ── Stock grid ── */
+  .stock-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 10px;
+  }
+  .stock-item {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 12px;
+    border: 1px solid var(--light);
+    border-radius: 6px;
+    cursor: default;
+    transition: border-color 0.15s;
+  }
+  .stock-item:hover { border-color: var(--ink); }
+  .stock-item-name { font-size: 11px; font-weight: 700; color: var(--ink); }
+  .stock-item-sub  { font-size: 10px; color: var(--mid); font-weight: 400; }
+  .stock-progress {
+    height: 3px;
+    background: var(--light);
+    border-radius: 2px;
+    overflow: hidden;
+  }
+  .stock-progress-fill {
+    height: 100%;
+    border-radius: 2px;
+    background: var(--ink);
+  }
+  .stock-progress-fill.low  { background: var(--accent); }
+  .stock-progress-fill.crit { background: #CC2200; }
+
+  /* ── Recall log ── */
+  .recall-log { display: flex; flex-direction: column; gap: 0; }
+  .recall-log-item {
+    display: flex;
+    align-items: flex-start;
+    gap: 14px;
+    padding: 14px 0;
+    border-bottom: 1px solid var(--light);
+    cursor: default;
+    transition: background 0.15s;
+  }
+  .recall-log-item:last-child { border-bottom: none; padding-bottom: 0; }
+  .recall-log-item:hover { background: #FAFAF8; margin: 0 -20px; padding-left: 20px; padding-right: 20px; }
+  .recall-icon {
+    width: 32px; height: 32px;
+    border-radius: 6px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 14px;
+    flex-shrink: 0;
+    border: 1px solid var(--light);
+    background: var(--bg);
+  }
+  .recall-log-body { flex: 1; }
+  .recall-log-title { font-size: 12px; font-weight: 600; color: var(--ink); margin-bottom: 2px; }
+  .recall-log-meta  { font-size: 10.5px; color: var(--mid); font-weight: 400; }
+  .recall-log-time  { font-size: 10px; color: var(--mid); font-weight: 400; flex-shrink: 0; white-space: nowrap; }
+
+  /* ── Network overview (all branches row) ── */
+  .network-grid {
+    display: grid;
+    grid-template-columns: repeat(6, 1fr);
+    gap: 2px;
+  }
+  .net-branch {
+    background: var(--white);
+    border: 1px solid var(--light);
+    padding: 18px 16px;
+    cursor: pointer;
+    transition: all 0.15s;
+    position: relative;
+  }
+  .net-branch::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 3px;
+    background: var(--light);
+    transition: background 0.15s;
+  }
+  .net-branch:hover { background: #FAFAF8; }
+  .net-branch:hover::before { background: var(--accent); }
+  .net-branch.status-ok::before   { background: #3AAA6A; }
+  .net-branch.status-warn::before { background: var(--accent); }
+  .net-branch.status-crit::before { background: #CC2200; }
+
+  .net-branch-name { font-size: 11px; font-weight: 700; color: var(--ink); margin-bottom: 8px; }
+  .net-branch-kpis { display: flex; flex-direction: column; gap: 4px; }
+  .net-kpi-row { display: flex; justify-content: space-between; align-items: center; }
+  .net-kpi-lbl { font-size: 9.5px; color: var(--mid); font-weight: 500; }
+  .net-kpi-val { font-size: 11px; font-weight: 700; color: var(--ink); font-variant-numeric: tabular-nums; }
+  .net-kpi-val.accent { color: var(--accent); }
+  .net-kpi-val.red    { color: #CC2200; }
+  .net-kpi-val.green  { color: #3AAA6A; }
+
+  /* ── AI panel ── */
+  .ai-insights { display: flex; flex-direction: column; gap: 0; }
+  .ai-insight-item {
+    padding: 14px 0;
+    border-bottom: 1px solid var(--light);
+    cursor: default;
+    transition: background 0.15s;
+  }
+  .ai-insight-item:first-child { padding-top: 0; }
+  .ai-insight-item:last-child { border-bottom: none; padding-bottom: 0; }
+  .ai-insight-item:hover { background: #FAFAF8; margin: 0 -20px; padding-left: 20px; padding-right: 20px; }
+  .ai-insight-tag {
+    font-size: 9px;
+    font-weight: 700;
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
+    color: var(--accent);
+    margin-bottom: 5px;
+  }
+  .ai-insight-text { font-size: 12px; color: var(--ink); font-weight: 500; line-height: 1.5; margin-bottom: 3px; }
+  .ai-insight-sub  { font-size: 11px; color: var(--mid); font-weight: 400; line-height: 1.5; }
+
+  /* ── Payment breakdown ── */
+  .payment-rows { display: flex; flex-direction: column; gap: 10px; }
+  .payment-row { display: flex; align-items: center; gap: 12px; }
+  .payment-lbl { font-size: 11px; font-weight: 600; color: var(--ink); min-width: 80px; }
+  .payment-bar-outer { flex: 1; height: 6px; background: var(--light); border-radius: 3px; overflow: hidden; }
+  .payment-bar-inner { height: 100%; background: var(--ink); border-radius: 3px; transition: width 0.5s ease; }
+  .payment-pct { font-size: 11px; font-weight: 700; color: var(--ink); min-width: 36px; text-align: right; font-variant-numeric: tabular-nums; }
+
+  /* ── Page transitions ── */
+  /* ── PAGE TRANSITIONS ────────────────────────────────── */
+  .page.active {
+    animation: fadeIn 0.2s ease;
+  }
+  @keyframes fadeIn {
+    from { opacity: 0; transform: translateY(6px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+
+  /* ── RESPONSIVE ──────────────────────────────────────── */
+  @media (max-width: 900px) {
+    nav { padding: 0 20px; gap: 16px; flex-wrap: wrap; height: auto; padding-top: 12px; padding-bottom: 12px; }
+    .page { padding: 40px 20px; }
+    .wf-layout { grid-template-columns: 1fr; }
+    .alert-row  { grid-template-columns: repeat(3, 1fr); }
+    .ext-grid   { grid-template-columns: 1fr 1fr; }
+    .milestone-row { grid-template-columns: 1fr 1fr; }
+    .recall-body { grid-template-columns: 1fr; gap: 12px; }
+    .page-header { flex-direction: column; align-items: flex-start; gap: 12px; }
+  }
+</style>
+</head>
+<body>
+
+<nav>
+  <div class="logo"><em>BYOND</em> FITNESS</div>
+  <div class="nav-divider"></div>
+  <div class="tabs">
+    <button class="tab-btn active" onclick="show('dashboard',this)">Branch Dashboard</button>
+    <button class="tab-btn" onclick="show('arch',this)">Architecture</button>
+    <button class="tab-btn" onclick="show('batch',this)">Batch & Expiry</button>
+    <button class="tab-btn" onclick="show('workflows',this)">Workflows</button>
+    <button class="tab-btn" onclick="show('integration',this)">Integration</button>
+    <button class="tab-btn" onclick="show('recall',this)">Recall Flow</button>
+    <button class="tab-btn" onclick="show('timeline',this)">Timeline</button>
+  </div>
+</nav>
+
+<!-- ══════════════════════════════════════════
+     PAGE 1 — SYSTEM ARCHITECTURE
+══════════════════════════════════════════ -->
+<div class="page" id="arch">
+  <div class="page-header">
+    <h1 class="page-title">System<br><span>Architecture</span></h1>
+    <div class="page-meta">
+      Prepared for Zakir — BYOND Fitness<br>
+      ERPNext + n8n Core Solution
+    </div>
+  </div>
+
+  <div class="arch-layers">
+
+    <div class="arch-layer">
+      <div class="arch-layer-label"><span class="layer-mark"></span> Layer 1 — BYOND Store Network</div>
+      <div class="arch-boxes" style="grid-template-columns: repeat(3, 1fr);">
+        <div class="arch-box">
+          <h4>BYOND Mobile App</h4>
+          <p>Customers browse, unlock fridge, confirm purchase, pay in-app</p>
+        </div>
+        <div class="arch-box">
+          <h4>Payment Gateway</h4>
+          <p>Card, wallet processed in-app; daily settlement batches posted to ERPNext</p>
+        </div>
+        <div class="arch-box">
+          <h4>Field Operations Team</h4>
+          <p>Restocking, expiry removals, and recall pickups guided by ERPNext tasks</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="arch-connector">
+      <div class="conn-line"></div>
+      <span>REST API / Webhooks — Real-time bidirectional</span>
+      <div class="conn-line"></div>
+    </div>
+
+    <div class="arch-layer">
+      <div class="arch-layer-label"><span class="layer-mark"></span> Layer 2 — n8n Integration Middleware</div>
+      <div class="arch-boxes" style="grid-template-columns: repeat(3, 1fr);">
+        <div class="arch-box">
+          <h4>Sales &amp; Payment</h4>
+          <p>WF-001–004: Transaction posting, payment reconciliation, refunds, daily audit</p>
+        </div>
+        <div class="arch-box">
+          <h4>Inventory Automation</h4>
+          <p>WF-005–008: Stock sync, GRN processing, reorder alerts, batch expiry scanner</p>
+        </div>
+        <div class="arch-box">
+          <h4>Expiry &amp; Recall Engine</h4>
+          <p>WF-009–012: Auto-expiry recall, manual trigger, QC hold, supplier debit notes</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="arch-connector">
+      <div class="conn-line"></div>
+      <span>ERPNext REST API — Authenticated &amp; fully logged</span>
+      <div class="conn-line"></div>
+    </div>
+
+    <div class="arch-layer">
+      <div class="arch-layer-label"><span class="layer-mark"></span> Layer 3 — ERPNext Core (Single Source of Truth)</div>
+      <div class="arch-boxes" style="grid-template-columns: repeat(3, 1fr);">
+        <div class="arch-box">
+          <h4>Inventory Module</h4>
+          <p>Batch/Lot tracking · Multi-warehouse per store · FEFO policy · 5-step workflow · Auto reorder</p>
+        </div>
+        <div class="arch-box">
+          <h4>Purchase Module</h4>
+          <p>Vendor management · RFQ · PO with batch fields · GRN + QC · Auto debit notes on recalls</p>
+        </div>
+        <div class="arch-box">
+          <h4>Accounting Module</h4>
+          <p>Auto Sales Invoices · Payment reconciliation · P&amp;L per store · Tax reports · Bank reconciliation</p>
+        </div>
+      </div>
+      <div style="height: 12px;"></div>
+      <div class="arch-boxes" style="grid-template-columns: repeat(3, 1fr);">
+        <div class="arch-box">
+          <h4>Store Master (Custom)</h4>
+          <p>Each BYOND location: GPS, fridge IDs, manager contact, operating hours</p>
+        </div>
+        <div class="arch-box">
+          <h4>Batch Expiry Alert (Custom)</h4>
+          <p>Auto-created records with alert level, assignee, days remaining, status</p>
+        </div>
+        <div class="arch-box">
+          <h4>Recall Record (Custom)</h4>
+          <p>Full audit trail: type, batches, stores, qty, financial impact, confirmations</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="arch-connector">
+      <div class="conn-line"></div>
+      <span>LLM API — Optional Phase 4 · Rule-based fallbacks always active</span>
+      <div class="conn-line"></div>
+    </div>
+
+    <div class="arch-layer" style="border-radius: 0 0 8px 8px; border-bottom: 1px solid var(--light);">
+      <div class="arch-layer-label"><span class="layer-mark"></span> Layer 4 — AI (Optional — Phase 4)</div>
+      <div class="arch-boxes" style="grid-template-columns: repeat(3, 1fr);">
+        <div class="arch-box">
+          <h4>Expiry Risk Scoring</h4>
+          <p>Sales velocity × qty × days remaining → risk score 0–100 → action recommendation. Enhances the alert system — not a replacement.</p>
+        </div>
+        <div class="arch-box">
+          <h4>Smart Reorder Quantity</h4>
+          <p>Adjusts auto-PO qty based on 30-day sales history and upcoming expirations. Standard min/max logic applies without AI.</p>
+        </div>
+        <div class="arch-box">
+          <h4>Weekly Intelligence Report</h4>
+          <p>Narrative PDF for Zakir: 7-day summary, anomalies, recommended actions. Generated via LLM API — emailed Sunday evenings.</p>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════
+     PAGE 2 — BATCH & EXPIRY FLOW
+══════════════════════════════════════════ -->
+<div class="page" id="batch">
+  <div class="page-header">
+    <h1 class="page-title">Batch &amp;<br><span>Expiry Flow</span></h1>
+    <div class="page-meta">Procurement to sale · FEFO enforced<br>4-tier expiry alert system</div>
+  </div>
+
+  <div class="label">Phase 1 — Procurement & Receiving</div>
+  <div class="flow-steps">
+    <div class="flow-step">
+      <div class="step-num">1</div>
+      <div class="step-body">
+        <h4>Supplier Purchase Order</h4>
+        <p>PO includes mandatory minimum remaining shelf life, batch size, and temperature requirements. Supplier must acknowledge batch delivery specifications before fulfilment.</p>
+      </div>
+    </div>
+    <div class="flow-step">
+      <div class="step-num">2</div>
+      <div class="step-body">
+        <h4>Goods Receipt & Batch Entry</h4>
+        <p>Field team scans or enters supplier batch codes, manufacturing date, and expiry date at delivery. Mobile-friendly GRN form in ERPNext.</p>
+      </div>
+    </div>
+    <div class="flow-step">
+      <div class="step-num">3</div>
+      <div class="step-body">
+        <h4>QC Inspection</h4>
+        <p>Quality check: Pass → proceed to allocation, Fail → Quality Hold warehouse + supplier debit note, Hold → await decision. Batch status updates in real time.</p>
+      </div>
+    </div>
+    <div class="flow-step" style="border-radius: 0 0 8px 8px; border-bottom: 1px solid var(--light);">
+      <div class="step-num">4</div>
+      <div class="step-body">
+        <h4>ERPNext Batch Created</h4>
+        <p>Batch master auto-created: format ITEM-YYYYMMDD-SEQ. Fields: Mfg Date, Expiry Date, Supplier Batch No, QC Status, Temperature Class, Recall Flag.</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="gap-md"></div>
+  <div class="label">Phase 2 — Store Distribution & Sales</div>
+  <div class="flow-steps">
+    <div class="flow-step">
+      <div class="step-num">5</div>
+      <div class="step-body">
+        <h4>Store Allocation</h4>
+        <p>Stock transferred from DC warehouse to specific Store Warehouses. FEFO sequence locked in — shortest expiry ships first to every BYOND location.</p>
+      </div>
+    </div>
+    <div class="flow-step">
+      <div class="step-num">6</div>
+      <div class="step-body">
+        <h4>Fridge Loading & App Activation</h4>
+        <p>Field team loads refrigerator, scans confirmation. Stock entry created in ERPNext. BYOND app notified: item now available at this store with current stock level.</p>
+      </div>
+    </div>
+    <div class="flow-step" style="border-radius: 0 0 8px 8px; border-bottom: 1px solid var(--light);">
+      <div class="step-num">7</div>
+      <div class="step-body">
+        <h4>Customer Purchase → Auto-Invoice</h4>
+        <p>App sale → WF-001 → Sales Invoice (posted) + FEFO batch stock deduction in ERPNext. Updated stock level pushed back to app immediately via WF-005.</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="gap-md"></div>
+  <div class="label">Phase 3 — Expiry Alert Thresholds (WF-009 runs 6:00 AM daily)</div>
+  <div class="alert-row">
+    <div class="alert-cell">
+      <div class="days">14</div>
+      <div class="level">Warning</div>
+      <div class="action">Email + WhatsApp to store manager. ERPNext task created. Discount pricing option activated.</div>
+    </div>
+    <div class="alert-cell">
+      <div class="days">7</div>
+      <div class="level">Urgent</div>
+      <div class="action">Push notification + daily repeat. Mandatory action: markdown pricing, early removal, or inter-store transfer.</div>
+    </div>
+    <div class="alert-cell">
+      <div class="days">1</div>
+      <div class="level">Critical</div>
+      <div class="action">Hourly SMS + WhatsApp + Email. App block queued for next day. Field team pickup scheduled. Zakir notified directly.</div>
+    </div>
+    <div class="alert-cell critical">
+      <div class="days">0</div>
+      <div class="level">Auto-Recall</div>
+      <div class="action">Scrap stock entry created. Financial write-off posted. Field team dispatched with pickup task.</div>
+    </div>
+  </div>
+
+  <div class="gap-md"></div>
+  <div class="label">Phase 4 — Financial Closure</div>
+  <div class="flow-steps">
+    <div class="flow-step">
+      <div class="step-num">8</div>
+      <div class="step-body">
+        <h4>Physical Removal Confirmed</h4>
+        <p>Field team confirms removal via mobile. ERPNext task marked complete with timestamp.</p>
+      </div>
+    </div>
+    <div class="flow-step">
+      <div class="step-num">9</div>
+      <div class="step-body">
+        <h4>Stock Write-Off Posted</h4>
+        <p>Auto journal: Dr Recalled Inventory Loss → Cr Inventory Asset at cost. Batch quantity zeroed across all affected store warehouses.</p>
+      </div>
+    </div>
+    <div class="flow-step" style="border-radius: 0 0 8px 8px; border-bottom: 1px solid var(--light);">
+      <div class="step-num">10</div>
+      <div class="step-body">
+        <h4>Recall Report to Zakir</h4>
+        <p>Summary report auto-created in ERPNext: items recalled, stores, quantities, financial impact, timeline. Emailed to Zakir on completion.</p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════
+     PAGE 3 — WORKFLOWS
+══════════════════════════════════════════ -->
+<div class="page" id="workflows">
+  <div class="page-header">
+    <h1 class="page-title">n8n<br><span>Workflows</span></h1>
+    <div class="page-meta">12 automated workflows<br>Self-hosted · Fully auditable</div>
+  </div>
+
+  <div class="wf-layout">
+
+    <div class="wf-group">
+      <div class="wf-group-head">
+        <div>
+          <div class="wf-group-num">GROUP 01</div>
+          <h3>Sales & Payment</h3>
+          <p>4 workflows — WF-001 to WF-004</p>
+        </div>
+      </div>
+      <div class="wf-list">
+        <div class="wf-item">
+          <div class="wf-id">001</div>
+          <div>
+            <div class="wf-name">Sales Transaction Sync</div>
+            <div class="wf-desc">Payment webhook → validate → Sales Invoice (posted) + FEFO batch stock deduction. Under 3 seconds end-to-end.</div>
+            <div class="wf-trigger">Trigger: Store App payment confirm</div>
+          </div>
+        </div>
+        <div class="wf-item">
+          <div class="wf-id">002</div>
+          <div>
+            <div class="wf-name">Payment Reconciliation</div>
+            <div class="wf-desc">Gateway settlement batch → match to Sales Invoice → Payment Entry → invoice marked Paid.</div>
+            <div class="wf-trigger">Trigger: Payment gateway end-of-day</div>
+          </div>
+        </div>
+        <div class="wf-item">
+          <div class="wf-id">003</div>
+          <div>
+            <div class="wf-name">Refund & Credit Note</div>
+            <div class="wf-desc">Refund event → Credit Note in ERPNext → reverse stock entry with original batch preserved.</div>
+            <div class="wf-trigger">Trigger: Refund initiated in app</div>
+          </div>
+        </div>
+        <div class="wf-item">
+          <div class="wf-id">004</div>
+          <div>
+            <div class="wf-name">Daily Sales Reconciliation</div>
+            <div class="wf-desc">App totals vs ERPNext totals per store → flag discrepancies → email exception report to Zakir.</div>
+            <div class="wf-trigger">Trigger: Scheduler midnight daily</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="wf-group">
+      <div class="wf-group-head">
+        <div>
+          <div class="wf-group-num">GROUP 02</div>
+          <h3>Inventory Management</h3>
+          <p>4 workflows — WF-005 to WF-008</p>
+        </div>
+      </div>
+      <div class="wf-list">
+        <div class="wf-item">
+          <div class="wf-id">005</div>
+          <div>
+            <div class="wf-name">Real-Time Stock Push</div>
+            <div class="wf-desc">After every stock movement → push updated qty per item per store to BYOND app. Prevents overselling.</div>
+            <div class="wf-trigger">Trigger: ERPNext stock entry submit</div>
+          </div>
+        </div>
+        <div class="wf-item">
+          <div class="wf-id">006</div>
+          <div>
+            <div class="wf-name">Goods Receipt Processing</div>
+            <div class="wf-desc">Field team mobile confirmation → Stock Entry with batch + expiry → app notified of new availability.</div>
+            <div class="wf-trigger">Trigger: Field team delivery confirm</div>
+          </div>
+        </div>
+        <div class="wf-item">
+          <div class="wf-id">007</div>
+          <div>
+            <div class="wf-name">Reorder Alert & Auto-PO</div>
+            <div class="wf-desc">Daily check vs reorder points per item per store → below minimum: draft Purchase Order or Material Request created for Zakir's approval.</div>
+            <div class="wf-trigger">Trigger: Scheduler 5:00 AM daily</div>
+          </div>
+        </div>
+        <div class="wf-item">
+          <div class="wf-id">008</div>
+          <div>
+            <div class="wf-name">Stock Reconciliation</div>
+            <div class="wf-desc">Field team physical count via mobile → compare vs ERPNext ledger → Stock Reconciliation entry → variances above threshold trigger investigation task.</div>
+            <div class="wf-trigger">Trigger: Weekly + on-demand</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="wf-group">
+      <div class="wf-group-head">
+        <div>
+          <div class="wf-group-num">GROUP 03</div>
+          <h3>Expiry & Recall</h3>
+          <p>4 workflows — WF-009 to WF-012</p>
+        </div>
+      </div>
+      <div class="wf-list">
+        <div class="wf-item">
+          <div class="wf-id">009</div>
+          <div>
+            <div class="wf-name">Daily Batch Expiry Scanner</div>
+            <div class="wf-desc">Scan all batches across all store warehouses expiring within 30 days → categorise by alert level (14 / 7 / 1 / 0 days) → route notifications to correct channels → create Batch Expiry Alert records in ERPNext.</div>
+            <div class="wf-trigger">Trigger: Scheduler 6:00 AM daily</div>
+          </div>
+        </div>
+        <div class="wf-item">
+          <div class="wf-id">010</div>
+          <div>
+            <div class="wf-name">Auto-Expiry Recall</div>
+            <div class="wf-desc">Batches at 0 days → block in app API → scrap stock entry → notify field team → financial write-off posted.</div>
+            <div class="wf-trigger">Trigger: Scheduler 6:30 AM (after WF-009)</div>
+          </div>
+        </div>
+        <div class="wf-item">
+          <div class="wf-id">011</div>
+          <div>
+            <div class="wf-name">Manual Recall Trigger</div>
+            <div class="wf-desc">Recall Record created → identify affected stores → block app → WhatsApp field team → create tasks → recall report.</div>
+            <div class="wf-trigger">Trigger: ERPNext Recall Record submit</div>
+          </div>
+        </div>
+        <div class="wf-item">
+          <div class="wf-id">012</div>
+          <div>
+            <div class="wf-name">Quality Hold & Supplier Debit</div>
+            <div class="wf-desc">QC fails batch → Quality Hold warehouse → block all stores → draft debit note → update supplier quality score.</div>
+            <div class="wf-trigger">Trigger: ERPNext batch QC set to Fail</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════
+     PAGE 4 — INTEGRATION MAP
+══════════════════════════════════════════ -->
+<div class="page" id="integration">
+  <div class="page-header">
+    <h1 class="page-title">Integration<br><span>Data Map</span></h1>
+    <div class="page-meta">Bidirectional data flows<br>Store App ↔ n8n ↔ ERPNext</div>
+  </div>
+
+  <div class="label">Data Exchanges — Store App ↔ ERPNext via n8n</div>
+  <div class="int-table-wrap">
+    <table class="int-table">
+      <thead>
+        <tr>
+          <th style="width:200px;">Data Type</th>
+          <th style="width:140px;">Direction</th>
+          <th>Trigger</th>
+          <th>ERPNext Result</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td style="font-weight:600;">Customer Purchase</td>
+          <td><span class="dir-badge out">→ Outbound</span></td>
+          <td>Real-time on payment confirm</td>
+          <td>Sales Invoice (posted) + FEFO batch stock deduction</td>
+        </tr>
+        <tr>
+          <td style="font-weight:600;">Payment Settlement</td>
+          <td><span class="dir-badge out">→ Outbound</span></td>
+          <td>Payment gateway webhook</td>
+          <td>Payment Entry linked to invoice, auto-reconciled</td>
+        </tr>
+        <tr>
+          <td style="font-weight:600;">Product Master</td>
+          <td><span class="dir-badge in">← Inbound</span></td>
+          <td>Item created or updated in ERPNext</td>
+          <td>Push: name, price, image, category, shelf life, active status</td>
+        </tr>
+        <tr>
+          <td style="font-weight:600;">Real-Time Stock Level</td>
+          <td><span class="dir-badge in">← Inbound</span></td>
+          <td>After each stock movement</td>
+          <td>Qty-per-store update per item — controls app availability</td>
+        </tr>
+        <tr>
+          <td style="font-weight:600;">Item Recall / Block</td>
+          <td><span class="dir-badge in">← Inbound</span></td>
+          <td>Recall trigger in ERPNext</td>
+          <td>App marks item unavailable at specific stores immediately.</td>
+        </tr>
+        <tr>
+          <td style="font-weight:600;">Pricing & Markdowns</td>
+          <td><span class="dir-badge in">← Inbound</span></td>
+          <td>Price list update or discount rule</td>
+          <td>App price updated — supports near-expiry markdown automation</td>
+        </tr>
+        <tr>
+          <td style="font-weight:600;">Restocking Confirmation</td>
+          <td><span class="dir-badge bi">⇄ Both Ways</span></td>
+          <td>Field team confirms delivery</td>
+          <td>Stock Entry with batch/expiry → app notified of new availability</td>
+        </tr>
+        <tr>
+          <td style="font-weight:600;">Refunds</td>
+          <td><span class="dir-badge bi">⇄ Both Ways</span></td>
+          <td>Refund initiated in app</td>
+          <td>Credit Note → reverse stock entry → batch returned to warehouse</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="gap-md"></div>
+  <div class="label">External Services Connected via n8n</div>
+  <div class="ext-grid">
+    <div class="ext-card">
+      <div class="ext-icon">💬</div>
+      <h5>WhatsApp Business API</h5>
+      <p>Expiry alerts, recall notifications, field team task assignments, escalations to Zakir</p>
+    </div>
+    <div class="ext-card">
+      <div class="ext-icon">📧</div>
+      <h5>Email (SMTP)</h5>
+      <p>Recall reports, daily reconciliation exceptions, reorder notifications, and expiry digests to Zakir</p>
+    </div>
+    <div class="ext-card">
+      <div class="ext-icon">📱</div>
+      <h5>SMS Gateway</h5>
+      <p>Critical-level expiry alerts and recall notifications when 1 day remaining — direct to ops team and Zakir</p>
+    </div>
+    <div class="ext-card">
+      <div class="ext-icon">🏦</div>
+      <h5>Bank / Statement API</h5>
+      <p>Auto bank statement import for daily reconciliation in ERPNext accounting module</p>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════
+     PAGE 5 — RECALL WORKFLOW
+══════════════════════════════════════════ -->
+<div class="page" id="recall">
+  <div class="page-header">
+    <h1 class="page-title">Recall<br><span>Workflow</span></h1>
+    <div class="page-meta">5-step automated process<br>Auto · Manual triggers</div>
+  </div>
+
+  <div class="recall-steps">
+
+    <div class="recall-step">
+      <div class="recall-index">
+        <div class="recall-num">1</div>
+      </div>
+      <div class="recall-body">
+        <div>
+          <h4>Recall Initiated</h4>
+          <p>Two trigger types: automatic (WF-010 at 6:30 AM when batch = 0 days remaining) or manual (ops manager creates Recall Record in ERPNext, WF-011 fires immediately).</p>
+        </div>
+        <div>
+          <h4>Scope Identified</h4>
+          <p>System queries: which BYOND stores carry this batch? Quantities per store? Sales in last 24 hours? Recall type and reason recorded in ERPNext.</p>
+          <span class="recall-tag accent">Auto + Manual</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="recall-step">
+      <div class="recall-index">
+        <div class="recall-num">2</div>
+      </div>
+      <div class="recall-body">
+        <div>
+          <h4>App Block Executed</h4>
+          <p>n8n calls BYOND Store App API for each affected store: mark item UNAVAILABLE. Customers cannot purchase immediately.</p>
+        </div>
+        <div>
+          <h4>Field Team Notified</h4>
+          <p>WhatsApp message with: store address, product name, batch number, quantity to remove, urgency, and time window to comply.</p>
+          <span class="recall-tag">WF-010/011 + WhatsApp</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="recall-step">
+      <div class="recall-index">
+        <div class="recall-num">3</div>
+      </div>
+      <div class="recall-body">
+        <div>
+          <h4>Physical Removal Confirmed</h4>
+          <p>Field team scans confirmation via mobile. ERPNext task updated with timestamp. SLA monitored — if overdue, escalation sent directly to Zakir.</p>
+        </div>
+        <div>
+          <h4>ERPNext Task Checklist</h4>
+          <p>Task assigned to store manager: confirm app blocked → physically remove → scan confirmation → log disposal method.</p>
+          <span class="recall-tag">SLA Monitored</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="recall-step">
+      <div class="recall-index">
+        <div class="recall-num">4</div>
+      </div>
+      <div class="recall-body">
+        <div>
+          <h4>Stock Write-Off Posted</h4>
+          <p>ERPNext Scrap Stock Entry auto-created: Dr Recalled Inventory Loss → Cr Inventory Asset. Batch quantity zeroed at all affected stores.</p>
+        </div>
+        <div>
+          <h4>Supplier Debit Note (If Applicable)</h4>
+          <p>If recall traced to supplier: debit note auto-drafted at qty × purchase price + recall costs. Supplier quality score updated in ERPNext.</p>
+          <span class="recall-tag">Auto Journal + Debit Note</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="recall-step" style="border-bottom: 1px solid var(--light); border-radius: 0 0 8px 8px;">
+      <div class="recall-index">
+        <div class="recall-num">5</div>
+      </div>
+      <div class="recall-body">
+        <div>
+          <h4>Recall Report Generated</h4>
+          <p>Summary report auto-created in ERPNext: items recalled, stores affected, quantities, financial impact, and full timeline of actions.</p>
+        </div>
+        <div>
+          <h4>Recall Record Closed</h4>
+          <p>Report emailed to Zakir on completion. ERPNext Recall Record marked Closed. Full immutable audit trail preserved: who triggered, all actions, timestamps, financial impact.</p>
+          <span class="recall-tag">Complete</span>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════
+     PAGE 6 — TIMELINE
+══════════════════════════════════════════ -->
+<div class="page" id="timeline">
+  <div class="page-header">
+    <h1 class="page-title">10-Week<br><span>Timeline</span></h1>
+    <div class="page-meta">Full go-live in 2.5 months<br>5 phases · 7 milestones</div>
+  </div>
+
+  <div class="label">Implementation Gantt — Weeks 1 through 10</div>
+  <div class="tl-grid-wrap">
+    <div class="tl-grid">
+      <!-- Header row -->
+      <div class="tl-header-cell"></div>
+      <div class="tl-header-cell">WK1</div>
+      <div class="tl-header-cell">WK2</div>
+      <div class="tl-header-cell">WK3</div>
+      <div class="tl-header-cell">WK4</div>
+      <div class="tl-header-cell">WK5</div>
+      <div class="tl-header-cell">WK6</div>
+      <div class="tl-header-cell">WK7</div>
+      <div class="tl-header-cell">WK8</div>
+      <div class="tl-header-cell">WK9</div>
+      <div class="tl-header-cell">WK10</div>
+
+      <!-- Phase 1 -->
+      <div class="tl-label-cell">Phase 1 <span>ERPNext Foundation</span></div>
+      <div class="tl-cell tl-bar">Setup</div>
+      <div class="tl-cell tl-bar">Batch</div>
+      <div class="tl-cell tl-bar">Warehouses</div>
+      <div class="tl-cell tl-bar accent-bar" style="position:relative;">Accounting<span class="tl-milestone">✓</span></div>
+      <div class="tl-cell tl-empty"></div>
+      <div class="tl-cell tl-empty"></div>
+      <div class="tl-cell tl-empty"></div>
+      <div class="tl-cell tl-empty"></div>
+      <div class="tl-cell tl-empty"></div>
+      <div class="tl-cell tl-empty"></div>
+
+      <!-- Phase 2 -->
+      <div class="tl-label-cell">Phase 2 <span>n8n Integration</span></div>
+      <div class="tl-cell tl-empty"></div>
+      <div class="tl-cell tl-empty"></div>
+      <div class="tl-cell tl-bar">Deploy</div>
+      <div class="tl-cell tl-bar">WF 1–4</div>
+      <div class="tl-cell tl-bar accent-bar" style="position:relative;">Sales Live<span class="tl-milestone">✓</span></div>
+      <div class="tl-cell tl-bar">All 12 WF</div>
+      <div class="tl-cell tl-empty"></div>
+      <div class="tl-cell tl-empty"></div>
+      <div class="tl-cell tl-empty"></div>
+      <div class="tl-cell tl-empty"></div>
+
+      <!-- Phase 3 -->
+      <div class="tl-label-cell">Phase 3 <span>Expiry & Recall</span></div>
+      <div class="tl-cell tl-empty"></div>
+      <div class="tl-cell tl-empty"></div>
+      <div class="tl-cell tl-empty"></div>
+      <div class="tl-cell tl-empty"></div>
+      <div class="tl-cell tl-bar">Alert Setup</div>
+      <div class="tl-cell tl-bar accent-bar" style="position:relative;">1st Alerts<span class="tl-milestone">✓</span></div>
+      <div class="tl-cell tl-bar">Recall WF</div>
+      <div class="tl-cell tl-bar">Testing</div>
+      <div class="tl-cell tl-empty"></div>
+      <div class="tl-cell tl-empty"></div>
+
+      <!-- Phase 4 -->
+      <div class="tl-label-cell">Phase 4 <span>AI Layer</span></div>
+      <div class="tl-cell tl-empty"></div>
+      <div class="tl-cell tl-empty"></div>
+      <div class="tl-cell tl-empty"></div>
+      <div class="tl-cell tl-empty"></div>
+      <div class="tl-cell tl-empty"></div>
+      <div class="tl-cell tl-empty"></div>
+      <div class="tl-cell tl-bar">AI Setup</div>
+      <div class="tl-cell tl-bar">Forecasting</div>
+      <div class="tl-cell tl-bar accent-bar" style="position:relative;">1st Report<span class="tl-milestone">✓</span></div>
+      <div class="tl-cell tl-bar">Optional</div>
+
+      <!-- Phase 5 -->
+      <div class="tl-label-cell">Phase 5 <span>UAT & Go-Live</span></div>
+      <div class="tl-cell tl-empty"></div>
+      <div class="tl-cell tl-empty"></div>
+      <div class="tl-cell tl-empty"></div>
+      <div class="tl-cell tl-empty"></div>
+      <div class="tl-cell tl-empty"></div>
+      <div class="tl-cell tl-empty"></div>
+      <div class="tl-cell tl-empty"></div>
+      <div class="tl-cell tl-empty"></div>
+      <div class="tl-cell tl-bar">Training</div>
+      <div class="tl-cell tl-bar accent-bar" style="position:relative;">Go-Live 🚀<span class="tl-milestone"></span></div>
+    </div>
+  </div>
+
+  <div class="tl-legend">
+    <div class="tl-legend-item"><div class="tl-dot"></div>Active phase</div>
+    <div class="tl-legend-item"><div class="tl-dot accent"></div>Key milestone</div>
+    <div class="tl-legend-item"><span style="margin-right:4px;">✓</span>Phase deliverable confirmed</div>
+  </div>
+
+  <div class="gap-md"></div>
+  <div class="label">Key Milestones</div>
+  <div class="milestone-row">
+    <div class="milestone-card">
+      <div class="wk">Wk 4</div>
+      <p>ERPNext live with full batch tracking for pilot store</p>
+    </div>
+    <div class="milestone-card">
+      <div class="wk">Wk 5</div>
+      <p>Live sales sync active between BYOND app and ERPNext</p>
+    </div>
+    <div class="milestone-card">
+      <div class="wk">Wk 6</div>
+      <p>First automated expiry alerts sent to store managers</p>
+    </div>
+    <div class="milestone-card">
+      <div class="wk">Wk 9</div>
+      <p>Full UAT complete — all workflows and modules signed off</p>
+    </div>
+    <div class="milestone-card">
+      <div class="wk">Wk 10</div>
+      <p>Full production go-live across all BYOND store locations 🚀</p>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════
+     PAGE 7 — BRANCH DASHBOARD
+══════════════════════════════════════════ -->
+<div class="page active" id="dashboard">
+<div class="db-shell">
+
+  <!-- SIDEBAR -->
+  <aside class="db-sidebar">
+    <div class="db-sidebar-section">
+      <div class="db-sidebar-label">Network Overview</div>
+      <button class="db-branch-btn active" onclick="switchBranch('all', this)">
+        <span class="branch-dot warn"></span>
+        <span class="branch-name">All Branches</span>
+        <span class="branch-alert-count">9</span>
+      </button>
+    </div>
+
+    <div class="db-sidebar-section">
+      <div class="db-sidebar-label">Branches</div>
+      <button class="db-branch-btn" onclick="switchBranch('jeddah_north', this)">
+        <span class="branch-dot warn"></span>
+        <span class="branch-name">Jeddah North</span>
+        <span class="branch-alert-count">3</span>
+      </button>
+      <button class="db-branch-btn" onclick="switchBranch('jeddah_south', this)">
+        <span class="branch-dot ok"></span>
+        <span class="branch-name">Jeddah South</span>
+      </button>
+      <button class="db-branch-btn" onclick="switchBranch('riyadh_olaya', this)">
+        <span class="branch-dot crit"></span>
+        <span class="branch-name">Riyadh Olaya</span>
+        <span class="branch-alert-count">4</span>
+      </button>
+      <button class="db-branch-btn" onclick="switchBranch('riyadh_exit', this)">
+        <span class="branch-dot ok"></span>
+        <span class="branch-name">Riyadh Exit 7</span>
+      </button>
+      <button class="db-branch-btn" onclick="switchBranch('khobar', this)">
+        <span class="branch-dot warn"></span>
+        <span class="branch-name">Al Khobar</span>
+        <span class="branch-alert-count">2</span>
+      </button>
+      <button class="db-branch-btn" onclick="switchBranch('makkah', this)">
+        <span class="branch-dot ok"></span>
+        <span class="branch-name">Makkah Road</span>
+      </button>
+    </div>
+
+    <div class="db-sidebar-footer">
+      <p>Last sync<br><strong style="color:var(--ink)">Today 06:02 AM</strong><br>WF-009 completed ✓</p>
+    </div>
+  </aside>
+
+  <!-- MAIN PANEL -->
+  <main class="db-main" id="db-main-panel">
+
+    <!-- ALL BRANCHES VIEW -->
+    <div id="view-all">
+      <!-- Top bar -->
+      <div class="db-topbar">
+        <div class="db-topbar-left">
+          <div>
+            <div class="db-branch-title">All Branches</div>
+            <div class="db-branch-meta">6 locations · 5 active fridges each</div>
+          </div>
+          <span class="db-status-pill warn">⚠ 9 Alerts</span>
+        </div>
+        <div class="db-topbar-right">
+          <span class="db-time" id="db-clock">--:-- --</span>
+        </div>
+      </div>
+
+      <!-- KPI Strip -->
+      <div class="db-kpi-strip">
+        <div class="db-kpi">
+          <div class="db-kpi-label">Total Sales Today</div>
+          <div class="db-kpi-val">SAR 18,420</div>
+          <div class="db-kpi-sub">Across all 6 branches</div>
+          <div class="db-kpi-delta up">↑ 12% vs yesterday</div>
+        </div>
+        <div class="db-kpi">
+          <div class="db-kpi-label">Active SKUs Network</div>
+          <div class="db-kpi-val">142</div>
+          <div class="db-kpi-sub">Products live in app</div>
+          <div class="db-kpi-delta up">↑ 4 new this week</div>
+        </div>
+        <div class="db-kpi">
+          <div class="db-kpi-label">Expiry Alerts</div>
+          <div class="db-kpi-val accent">9</div>
+          <div class="db-kpi-sub">Across 3 branches</div>
+          <div class="db-kpi-delta down">↑ 3 since yesterday</div>
+        </div>
+        <div class="db-kpi">
+          <div class="db-kpi-label">Stock Write-Offs</div>
+          <div class="db-kpi-val red">SAR 340</div>
+          <div class="db-kpi-sub">MTD expired stock cost</div>
+          <div class="db-kpi-delta up">↓ 22% vs last month</div>
+        </div>
+        <div class="db-kpi">
+          <div class="db-kpi-label">Pending Recalls</div>
+          <div class="db-kpi-val green">0</div>
+          <div class="db-kpi-sub">All clear — no open recalls</div>
+          <div class="db-kpi-delta up">Clean ✓</div>
+        </div>
+      </div>
+
+      <div class="db-content">
+
+        <!-- Network grid -->
+        <div>
+          <div style="font-size:9px;font-weight:700;letter-spacing:2px;text-transform:uppercase;color:var(--mid);margin-bottom:12px;">Branch Network</div>
+          <div class="network-grid">
+            <div class="net-branch status-warn" onclick="switchBranchById('jeddah_north')">
+              <div class="net-branch-name">Jeddah North</div>
+              <div class="net-branch-kpis">
+                <div class="net-kpi-row"><span class="net-kpi-lbl">Sales</span><span class="net-kpi-val">SAR 3,840</span></div>
+                <div class="net-kpi-row"><span class="net-kpi-lbl">Alerts</span><span class="net-kpi-val accent">3</span></div>
+                <div class="net-kpi-row"><span class="net-kpi-lbl">Stock OK</span><span class="net-kpi-val green">87%</span></div>
+              </div>
+            </div>
+            <div class="net-branch status-ok" onclick="switchBranchById('jeddah_south')">
+              <div class="net-branch-name">Jeddah South</div>
+              <div class="net-branch-kpis">
+                <div class="net-kpi-row"><span class="net-kpi-lbl">Sales</span><span class="net-kpi-val">SAR 2,910</span></div>
+                <div class="net-kpi-row"><span class="net-kpi-lbl">Alerts</span><span class="net-kpi-val green">0</span></div>
+                <div class="net-kpi-row"><span class="net-kpi-lbl">Stock OK</span><span class="net-kpi-val green">100%</span></div>
+              </div>
+            </div>
+            <div class="net-branch status-crit" onclick="switchBranchById('riyadh_olaya')">
+              <div class="net-branch-name">Riyadh Olaya</div>
+              <div class="net-branch-kpis">
+                <div class="net-kpi-row"><span class="net-kpi-lbl">Sales</span><span class="net-kpi-val">SAR 4,220</span></div>
+                <div class="net-kpi-row"><span class="net-kpi-lbl">Alerts</span><span class="net-kpi-val red">4</span></div>
+                <div class="net-kpi-row"><span class="net-kpi-lbl">Stock OK</span><span class="net-kpi-val accent">72%</span></div>
+              </div>
+            </div>
+            <div class="net-branch status-ok" onclick="switchBranchById('riyadh_exit')">
+              <div class="net-branch-name">Riyadh Exit 7</div>
+              <div class="net-branch-kpis">
+                <div class="net-kpi-row"><span class="net-kpi-lbl">Sales</span><span class="net-kpi-val">SAR 3,180</span></div>
+                <div class="net-kpi-row"><span class="net-kpi-lbl">Alerts</span><span class="net-kpi-val green">0</span></div>
+                <div class="net-kpi-row"><span class="net-kpi-lbl">Stock OK</span><span class="net-kpi-val green">95%</span></div>
+              </div>
+            </div>
+            <div class="net-branch status-warn" onclick="switchBranchById('khobar')">
+              <div class="net-branch-name">Al Khobar</div>
+              <div class="net-branch-kpis">
+                <div class="net-kpi-row"><span class="net-kpi-lbl">Sales</span><span class="net-kpi-val">SAR 2,640</span></div>
+                <div class="net-kpi-row"><span class="net-kpi-lbl">Alerts</span><span class="net-kpi-val accent">2</span></div>
+                <div class="net-kpi-row"><span class="net-kpi-lbl">Stock OK</span><span class="net-kpi-val accent">91%</span></div>
+              </div>
+            </div>
+            <div class="net-branch status-ok" onclick="switchBranchById('makkah')">
+              <div class="net-branch-name">Makkah Road</div>
+              <div class="net-branch-kpis">
+                <div class="net-kpi-row"><span class="net-kpi-lbl">Sales</span><span class="net-kpi-val">SAR 1,630</span></div>
+                <div class="net-kpi-row"><span class="net-kpi-lbl">Alerts</span><span class="net-kpi-val green">0</span></div>
+                <div class="net-kpi-row"><span class="net-kpi-lbl">Stock OK</span><span class="net-kpi-val green">98%</span></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Row: network-wide expiry alerts + AI -->
+        <div class="db-row db-row-60-40">
+          <div class="db-card">
+            <div class="db-card-head">
+              <span class="db-card-title">Network Expiry Alerts</span>
+              <button class="db-card-action">View All</button>
+            </div>
+            <div class="db-card-body" style="padding:0;">
+              <table class="expiry-table">
+                <thead><tr>
+                  <th>Product</th>
+                  <th>Branch</th>
+                  <th>Batch</th>
+                  <th>Days Left</th>
+                  <th>Status</th>
+                  <th>Alert Level</th>
+                </tr></thead>
+                <tbody>
+                  <tr>
+                    <td style="font-weight:600;">Whey Shake 500g</td>
+                    <td>Riyadh Olaya</td>
+                    <td style="color:var(--mid);font-size:10.5px;">WSH500-20260102-003</td>
+                    <td><div class="days-bar-wrap"><div class="days-bar"><div class="days-bar-fill urg" style="width:10%"></div></div><span class="days-num" style="color:#CC2200;">3</span></div></td>
+                    <td><span class="exp-badge urg">Critical</span></td>
+                    <td style="font-weight:700;color:#CC2200;">Critical</td>
+                  </tr>
+                  <tr>
+                    <td style="font-weight:600;">Protein Bar Choc</td>
+                    <td>Riyadh Olaya</td>
+                    <td style="color:var(--mid);font-size:10.5px;">PBC-20260108-001</td>
+                    <td><div class="days-bar-wrap"><div class="days-bar"><div class="days-bar-fill warn" style="width:23%"></div></div><span class="days-num" style="color:var(--accent);">7</span></div></td>
+                    <td><span class="exp-badge warn">Urgent</span></td>
+                    <td style="font-weight:700;color:var(--accent);">Urgent</td>
+                  </tr>
+                  <tr>
+                    <td style="font-weight:600;">BCAA Drink 350ml</td>
+                    <td>Jeddah North</td>
+                    <td style="color:var(--mid);font-size:10.5px;">BCA350-20260110-002</td>
+                    <td><div class="days-bar-wrap"><div class="days-bar"><div class="days-bar-fill warn" style="width:30%"></div></div><span class="days-num" style="color:var(--accent);">9</span></div></td>
+                    <td><span class="exp-badge warn">Urgent</span></td>
+                    <td style="font-weight:700;color:var(--accent);">Urgent</td>
+                  </tr>
+                  <tr>
+                    <td style="font-weight:600;">Creatine Sachet</td>
+                    <td>Al Khobar</td>
+                    <td style="color:var(--mid);font-size:10.5px;">CRE-20260114-001</td>
+                    <td><div class="days-bar-wrap"><div class="days-bar"><div class="days-bar-fill warn" style="width:43%"></div></div><span class="days-num">13</span></div></td>
+                    <td><span class="exp-badge warn">Warning</span></td>
+                    <td style="font-weight:700;color:var(--accent);">Warning</td>
+                  </tr>
+                  <tr>
+                    <td style="font-weight:600;">Electrolyte Pack</td>
+                    <td>Jeddah North</td>
+                    <td style="color:var(--mid);font-size:10.5px;">ELP-20260115-004</td>
+                    <td><div class="days-bar-wrap"><div class="days-bar"><div class="days-bar-fill" style="width:47%"></div></div><span class="days-num">14</span></div></td>
+                    <td><span class="exp-badge warn">Warning</span></td>
+                    <td style="font-weight:700;">Warning</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="db-card">
+            <div class="db-card-head">
+              <span class="db-card-title">Operational Alerts & Actions</span>
+              <button class="db-card-action">WF-009</button>
+            </div>
+            <div class="db-card-body">
+              <div class="ai-insights">
+                <div class="ai-insight-item">
+                  <div class="ai-insight-tag">🚨 Act Now</div>
+                  <div class="ai-insight-text">Riyadh Olaya: Whey Shake 500g expiring in 3 days</div>
+                  <div class="ai-insight-sub">Qty: 18 units · WF-009 alert sent — 30% markdown or field team removal required</div>
+                </div>
+                <div class="ai-insight-item">
+                  <div class="ai-insight-tag">📦 Reorder Alert</div>
+                  <div class="ai-insight-text">Protein Bar stock below safety level at 4 branches</div>
+                  <div class="ai-insight-sub">WF-007 triggered — draft Purchase Order created, pending Zakir approval</div>
+                </div>
+                <div class="ai-insight-item">
+                  <div class="ai-insight-tag">📈 Insight</div>
+                  <div class="ai-insight-text">Riyadh Olaya outperforming — 23% above network avg</div>
+                  <div class="ai-insight-sub">Consider increasing stock allocation at this branch for top 5 SKUs</div>
+                </div>
+                <div class="ai-insight-item">
+                  <div class="ai-insight-tag">✅ Resolved</div>
+                  <div class="ai-insight-text">Last week's BCAA recall closed — full write-off posted</div>
+                  <div class="ai-insight-sub">Financial impact: SAR 180 · Supplier debit note sent to NutriCo</div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Row: Sales chart + Recent activity -->
+        <div class="db-row db-row-60-40">
+          <div class="db-card">
+            <div class="db-card-head">
+              <span class="db-card-title">Daily Sales — Last 7 Days (Network)</span>
+              <button class="db-card-action">SAR</button>
+            </div>
+            <div class="db-card-body">
+              <div class="mini-chart">
+                <div class="mini-bar-col"><div class="mini-bar filled" style="height:52px"></div><span class="mini-bar-label">Mon</span></div>
+                <div class="mini-bar-col"><div class="mini-bar filled" style="height:38px"></div><span class="mini-bar-label">Tue</span></div>
+                <div class="mini-bar-col"><div class="mini-bar filled" style="height:44px"></div><span class="mini-bar-label">Wed</span></div>
+                <div class="mini-bar-col"><div class="mini-bar filled" style="height:60px"></div><span class="mini-bar-label">Thu</span></div>
+                <div class="mini-bar-col"><div class="mini-bar filled" style="height:56px"></div><span class="mini-bar-label">Fri</span></div>
+                <div class="mini-bar-col"><div class="mini-bar filled" style="height:42px"></div><span class="mini-bar-label">Sat</span></div>
+                <div class="mini-bar-col"><div class="mini-bar accent-fill" style="height:64px"></div><span class="mini-bar-label" style="color:var(--accent)">Today</span></div>
+              </div>
+              <div style="display:flex;gap:2px;margin-top:12px;">
+                <div style="flex:1;background:var(--bg);border:1px solid var(--light);padding:12px;border-radius:4px;">
+                  <div style="font-size:9px;font-weight:700;letter-spacing:1.5px;text-transform:uppercase;color:var(--mid);margin-bottom:4px;">Best Branch</div>
+                  <div style="font-size:14px;font-weight:800;color:var(--ink);">Riyadh Olaya</div>
+                  <div style="font-size:10.5px;color:var(--mid);">SAR 4,220 today</div>
+                </div>
+                <div style="flex:1;background:var(--bg);border:1px solid var(--light);padding:12px;border-radius:4px;">
+                  <div style="font-size:9px;font-weight:700;letter-spacing:1.5px;text-transform:uppercase;color:var(--mid);margin-bottom:4px;">Best Product</div>
+                  <div style="font-size:14px;font-weight:800;color:var(--ink);">Protein Bar</div>
+                  <div style="font-size:10.5px;color:var(--mid);">312 units sold today</div>
+                </div>
+                <div style="flex:1;background:var(--bg);border:1px solid var(--light);padding:12px;border-radius:4px;">
+                  <div style="font-size:9px;font-weight:700;letter-spacing:1.5px;text-transform:uppercase;color:var(--mid);margin-bottom:4px;">Payment Split</div>
+                  <div style="font-size:14px;font-weight:800;color:var(--ink);">App Pay 78%</div>
+                  <div style="font-size:10.5px;color:var(--mid);">Card 22% of transactions</div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="db-card">
+            <div class="db-card-head">
+              <span class="db-card-title">Activity Feed</span>
+              <button class="db-card-action">Live</button>
+            </div>
+            <div class="db-card-body">
+              <div class="recall-log">
+                <div class="recall-log-item">
+                  <div class="recall-icon">🚨</div>
+                  <div class="recall-log-body">
+                    <div class="recall-log-title">Expiry alert: Whey Shake — Riyadh Olaya</div>
+                    <div class="recall-log-meta">WF-009 · Critical alert · Action required</div>
+                  </div>
+                  <div class="recall-log-time">06:04 AM</div>
+                </div>
+                <div class="recall-log-item">
+                  <div class="recall-icon">✅</div>
+                  <div class="recall-log-body">
+                    <div class="recall-log-title">Stock reconciliation complete — Jeddah South</div>
+                    <div class="recall-log-meta">WF-008 · 0 variance detected · All clear</div>
+                  </div>
+                  <div class="recall-log-time">05:55 AM</div>
+                </div>
+                <div class="recall-log-item">
+                  <div class="recall-icon">📦</div>
+                  <div class="recall-log-body">
+                    <div class="recall-log-title">Reorder PO drafted — Protein Bar × 120 units</div>
+                    <div class="recall-log-meta">WF-007 · 4 branches below min stock · Awaiting approval</div>
+                  </div>
+                  <div class="recall-log-time">05:01 AM</div>
+                </div>
+                <div class="recall-log-item">
+                  <div class="recall-icon">💳</div>
+                  <div class="recall-log-body">
+                    <div class="recall-log-title">Daily reconciliation passed — all 6 branches</div>
+                    <div class="recall-log-meta">WF-004 · SAR 16,890 matched · Zero exceptions</div>
+                  </div>
+                  <div class="recall-log-time">12:02 AM</div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </div>
+
+    <!-- INDIVIDUAL BRANCH VIEW TEMPLATE -->
+    <div id="view-branch" style="display:none;">
+      <div class="db-topbar">
+        <div class="db-topbar-left">
+          <div>
+            <div class="db-branch-title" id="branch-view-title">Branch Name</div>
+            <div class="db-branch-meta" id="branch-view-meta">Location · Status</div>
+          </div>
+          <span class="db-status-pill" id="branch-view-pill">—</span>
+        </div>
+        <div class="db-topbar-right">
+          <span class="db-time" id="db-clock-2">--:-- --</span>
+        </div>
+      </div>
+
+      <!-- Branch KPI strip -->
+      <div class="db-kpi-strip">
+        <div class="db-kpi">
+          <div class="db-kpi-label">Sales Today</div>
+          <div class="db-kpi-val" id="b-sales">—</div>
+          <div class="db-kpi-sub" id="b-sales-sub">—</div>
+        </div>
+        <div class="db-kpi">
+          <div class="db-kpi-label">Active SKUs</div>
+          <div class="db-kpi-val" id="b-skus">—</div>
+          <div class="db-kpi-sub">Products live in this branch</div>
+        </div>
+        <div class="db-kpi">
+          <div class="db-kpi-label">Expiry Alerts</div>
+          <div class="db-kpi-val" id="b-alerts">—</div>
+          <div class="db-kpi-sub" id="b-alerts-sub">—</div>
+        </div>
+        <div class="db-kpi">
+          <div class="db-kpi-label">MTD Write-offs</div>
+          <div class="db-kpi-val" id="b-writeoff">—</div>
+          <div class="db-kpi-sub">Expired stock cost this month</div>
+        </div>
+        <div class="db-kpi">
+          <div class="db-kpi-label">Fridge Status</div>
+          <div class="db-kpi-val green" id="b-fridge">—</div>
+          <div class="db-kpi-sub" id="b-fridge-sub">—</div>
+        </div>
+      </div>
+
+      <div class="db-content">
+        <!-- Row: expiry table + stock grid -->
+        <div class="db-row db-row-60-40">
+          <div class="db-card">
+            <div class="db-card-head">
+              <span class="db-card-title">Batch Expiry Watch</span>
+              <button class="db-card-action">All Batches</button>
+            </div>
+            <div class="db-card-body" style="padding:0;">
+              <table class="expiry-table" id="b-expiry-table">
+                <thead><tr>
+                  <th>Product</th>
+                  <th>Batch No</th>
+                  <th>Qty</th>
+                  <th>Days Left</th>
+                  <th>Alert Level</th>
+                  <th>Status</th>
+                </tr></thead>
+                <tbody id="b-expiry-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="db-card">
+            <div class="db-card-head">
+              <span class="db-card-title">Stock Levels</span>
+              <button class="db-card-action">Reorder</button>
+            </div>
+            <div class="db-card-body">
+              <div class="stock-grid" id="b-stock-grid"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Row: sales chart + payment + activity -->
+        <div class="db-row db-row-3">
+          <div class="db-card">
+            <div class="db-card-head">
+              <span class="db-card-title">Sales — 7 Days</span>
+            </div>
+            <div class="db-card-body">
+              <div class="mini-chart" id="b-sales-chart"></div>
+            </div>
+          </div>
+
+          <div class="db-card">
+            <div class="db-card-head">
+              <span class="db-card-title">Payment Methods</span>
+            </div>
+            <div class="db-card-body">
+              <div class="payment-rows" id="b-payment-rows"></div>
+            </div>
+          </div>
+
+          <div class="db-card">
+            <div class="db-card-head">
+              <span class="db-card-title">Recent Activity</span>
+            </div>
+            <div class="db-card-body">
+              <div class="recall-log" id="b-activity-log"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Row: branch alerts & actions full width -->
+        <div class="db-card">
+          <div class="db-card-head">
+            <span class="db-card-title">Alerts &amp; Actions — This Branch</span>
+            <button class="db-card-action">WF-009</button>
+          </div>
+          <div class="db-card-body">
+            <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:16px;" id="b-ai-recs"></div>
+          </div>
+        </div>
+
+      </div>
+    </div>
+
+  </main>
+</div>
+</div>
+
+<script>
+function show(id, btn) {
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+  document.getElementById(id).classList.add('active');
+  btn.classList.add('active');
+}
+
+// ── Clock ──────────────────────────────────────
+function updateClock() {
+  const now = new Date();
+  const t = now.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: true });
+  ['db-clock','db-clock-2'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.textContent = t;
+  });
+}
+updateClock();
+setInterval(updateClock, 10000);
+
+// ── Branch data ────────────────────────────────
+const BRANCHES = {
+  jeddah_north: {
+    name: 'Jeddah North',
+    meta: 'Al Andalus District · 5 fridges online',
+    status: 'warn', statusText: '3 Alerts',
+    sales: 'SAR 3,840', salesSub: '↑ 8% vs yesterday',
+    skus: '38', alerts: '3', alertsSub: '2 urgent · 1 warning',
+    writeoff: 'SAR 60', fridge: '5 / 5', fridgeSub: 'All units operational',
+    salesData: [48, 34, 52, 41, 55, 38, 48],
+    expiry: [
+      { name: 'BCAA Drink 350ml', batch: 'BCA350-20260110-002', qty: 12, days: 9, risk: 68, status: 'warn' },
+      { name: 'Electrolyte Pack',  batch: 'ELP-20260115-004',   qty: 8,  days: 14, risk: 42, status: 'warn' },
+      { name: 'Pre-Workout Shot',  batch: 'PWS-20260120-001',   qty: 22, days: 19, risk: 28, status: 'ok' },
+    ],
+    stock: [
+      { name: 'Protein Bar',     sub: '48 / 60 units',  pct: 80, cls: '' },
+      { name: 'Whey Shake',      sub: '14 / 40 units',  pct: 35, cls: 'low' },
+      { name: 'BCAA Drink',      sub: '12 / 30 units',  pct: 40, cls: 'low' },
+      { name: 'Energy Bar',      sub: '35 / 40 units',  pct: 87, cls: '' },
+    ],
+    payments: [{ lbl: 'App Pay', pct: 74 }, { lbl: 'Card', pct: 26 }],
+    activity: [
+      { icon: '⚠️', title: 'BCAA expiry alert — 9 days remaining', meta: 'WF-009 · Alert sent · WhatsApp sent to manager', time: '06:04 AM' },
+      { icon: '📦', title: 'Restocking confirmed — Protein Bar', meta: 'WF-006 · Batch: PB-20260215-003 · 24 units added', time: 'Yesterday' },
+    ],
+    ai: [
+      { tag: '⚠️ Expiry Alert', title: 'BCAA Drink: transfer or markdown recommended', body: '12 units · 9 days left · Jeddah South has higher BCAA velocity — consider transfer before day 7.' },
+      { tag: '📦 Reorder', title: 'Whey Shake below safety stock', body: 'Current: 14 units · Min: 20 · Auto-PO for 30 units drafted and pending.' },
+      { tag: '📈 Performance', title: 'Branch up 8% on weekend vs network', body: 'Energy Bar and Pre-Workout driving growth. Consider increasing weekend allocation.' },
+    ]
+  },
+  jeddah_south: {
+    name: 'Jeddah South',
+    meta: 'Al Hamra District · 5 fridges online',
+    status: 'ok', statusText: 'All Clear',
+    sales: 'SAR 2,910', salesSub: '↑ 5% vs yesterday',
+    skus: '40', alerts: '0', alertsSub: 'No active alerts',
+    writeoff: 'SAR 0', fridge: '5 / 5', fridgeSub: 'All units operational',
+    salesData: [30, 28, 36, 44, 38, 32, 36],
+    expiry: [
+      { name: 'Protein Bar Choc', batch: 'PBC-20260225-001', qty: 28, days: 26, risk: 12, status: 'ok' },
+      { name: 'Whey Shake 500g',  batch: 'WSH500-20260220-002', qty: 18, days: 21, risk: 15, status: 'ok' },
+    ],
+    stock: [
+      { name: 'Protein Bar',   sub: '52 / 60 units', pct: 87, cls: '' },
+      { name: 'Whey Shake',    sub: '30 / 40 units', pct: 75, cls: '' },
+      { name: 'BCAA Drink',    sub: '24 / 30 units', pct: 80, cls: '' },
+      { name: 'Creatine',      sub: '18 / 20 units', pct: 90, cls: '' },
+    ],
+    payments: [{ lbl: 'App Pay', pct: 81 }, { lbl: 'Card', pct: 19 }],
+    activity: [
+      { icon: '✅', title: 'Stock reconciliation — 0 variance', meta: 'WF-008 · All items matched · Clean pass', time: '05:55 AM' },
+      { icon: '💳', title: 'Daily reconciliation passed', meta: 'WF-004 · SAR 2,760 matched · No exceptions', time: '12:00 AM' },
+    ],
+    ai: [
+      { tag: '✅ All Clear', title: 'No expiry risks this week', body: 'All batches have 21+ days remaining. No action required.' },
+      { tag: '📈 Opportunity', title: 'Receive BCAA transfer from Jeddah North', body: 'BCAA velocity here is 1.8× higher — ideal destination for near-expiry transfer.' },
+      { tag: '📦 Forecast', title: 'Protein Bar demand forecast: 48 units', body: 'Next 7 days. Current stock: 52 units. No reorder needed this week.' },
+    ]
+  },
+  riyadh_olaya: {
+    name: 'Riyadh Olaya',
+    meta: 'Olaya Street · 5 fridges online',
+    status: 'crit', statusText: '4 Alerts',
+    sales: 'SAR 4,220', salesSub: '↑ 23% vs network avg',
+    skus: '42', alerts: '4', alertsSub: '1 critical · 3 urgent',
+    writeoff: 'SAR 140', fridge: '5 / 5', fridgeSub: 'All units operational',
+    salesData: [58, 54, 62, 70, 66, 58, 64],
+    expiry: [
+      { name: 'Whey Shake 500g',   batch: 'WSH500-20260102-003', qty: 18, days: 3,  risk: 91, status: 'urg' },
+      { name: 'Protein Bar Choc',  batch: 'PBC-20260108-001',    qty: 24, days: 7,  risk: 74, status: 'warn' },
+      { name: 'Pre-Workout 250g',  batch: 'PWD250-20260110-002', qty: 10, days: 9,  risk: 61, status: 'warn' },
+      { name: 'Recovery Drink',    batch: 'RCV-20260112-001',    qty: 16, days: 11, risk: 48, status: 'warn' },
+    ],
+    stock: [
+      { name: 'Protein Bar',   sub: '32 / 60 units', pct: 53, cls: 'low' },
+      { name: 'Whey Shake',    sub: '18 / 40 units', pct: 45, cls: 'low' },
+      { name: 'Energy Gel',    sub: '44 / 50 units', pct: 88, cls: '' },
+      { name: 'Pre-Workout',   sub: '10 / 30 units', pct: 33, cls: 'crit' },
+    ],
+    payments: [{ lbl: 'App Pay', pct: 76 }, { lbl: 'Card', pct: 24 }],
+    activity: [
+      { icon: '🚨', title: 'CRITICAL: Whey Shake expiring in 3 days', meta: 'WF-009 · Critical alert · Immediate action required', time: '06:04 AM' },
+      { icon: '⚠️', title: 'Protein Bar expiry alert — 7 days', meta: 'WF-009 · Urgent alert · Markdown pricing activated', time: '06:04 AM' },
+      { icon: '📦', title: 'Auto-PO created — Pre-Workout 30 units', meta: 'WF-007 · Stock critically low · Pending approval', time: '05:00 AM' },
+    ],
+    ai: [
+      { tag: '🚨 Critical', title: 'Whey Shake: recall or markdown TODAY', body: '18 units expiring in 3 days. Action: markdown to SAR 12 (was SAR 19) or transfer 10 units to Jeddah South.' },
+      { tag: '⚠️ Urgent', title: 'Protein Bar: 30% markdown at SAR 8.50', body: '24 units · 7 days left. At current velocity (3 units/day), only 21 will sell. Markdown now.' },
+      { tag: '📈 Note', title: 'High-velocity branch — increase base stock', body: 'Riyadh Olaya sells 23% above network. Recommend raising reorder min by 20% across all SKUs.' },
+    ]
+  },
+  riyadh_exit: {
+    name: 'Riyadh Exit 7',
+    meta: 'Ring Road Exit 7 · 5 fridges online',
+    status: 'ok', statusText: 'All Clear',
+    sales: 'SAR 3,180', salesSub: '↑ 3% vs yesterday',
+    skus: '38', alerts: '0', alertsSub: 'No active alerts',
+    writeoff: 'SAR 20', fridge: '5 / 5', fridgeSub: 'All units operational',
+    salesData: [40, 36, 44, 52, 48, 40, 42],
+    expiry: [
+      { name: 'Whey Shake 500g', batch: 'WSH500-20260222-001', qty: 22, days: 23, risk: 14, status: 'ok' },
+      { name: 'BCAA Drink',      batch: 'BCA-20260218-003',    qty: 18, days: 19, risk: 18, status: 'ok' },
+    ],
+    stock: [
+      { name: 'Protein Bar', sub: '46 / 60 units', pct: 77, cls: '' },
+      { name: 'Whey Shake',  sub: '22 / 40 units', pct: 55, cls: '' },
+      { name: 'Energy Bar',  sub: '38 / 40 units', pct: 95, cls: '' },
+      { name: 'BCAA Drink',  sub: '18 / 30 units', pct: 60, cls: '' },
+    ],
+    payments: [{ lbl: 'App Pay', pct: 79 }, { lbl: 'Card', pct: 21 }],
+    activity: [
+      { icon: '✅', title: 'All batches healthy — no alerts', meta: 'WF-009 · 6:00 AM scan complete', time: '06:02 AM' },
+      { icon: '💳', title: 'Payment reconciliation passed', meta: 'WF-004 · SAR 3,080 matched · Clean', time: '12:00 AM' },
+    ],
+    ai: [
+      { tag: '✅ Healthy', title: 'All batch expiry dates 19+ days', body: 'No expiry risk this week. Next scan Monday 6:00 AM.' },
+      { tag: '📈 Consistent', title: 'Steady growth over last 30 days', body: 'Branch growing at 3–5% week-on-week. Maintain current stock levels.' },
+      { tag: '📦 Upcoming', title: 'Protein Bar reorder in ~5 days', body: 'At current velocity, stock will hit reorder min around Wed. Auto-PO will draft automatically.' },
+    ]
+  },
+  khobar: {
+    name: 'Al Khobar',
+    meta: 'Corniche Road · 5 fridges online',
+    status: 'warn', statusText: '2 Alerts',
+    sales: 'SAR 2,640', salesSub: '↑ 1% vs yesterday',
+    skus: '36', alerts: '2', alertsSub: '2 warnings',
+    writeoff: 'SAR 80', fridge: '5 / 5', fridgeSub: 'All units operational',
+    salesData: [28, 26, 32, 38, 36, 30, 32],
+    expiry: [
+      { name: 'Creatine Sachet', batch: 'CRE-20260114-001', qty: 14, days: 13, risk: 55, status: 'warn' },
+      { name: 'Recovery Drink',  batch: 'RCV-20260116-002', qty: 10, days: 15, risk: 44, status: 'warn' },
+    ],
+    stock: [
+      { name: 'Protein Bar', sub: '30 / 60 units', pct: 50, cls: 'low' },
+      { name: 'Creatine',    sub: '14 / 20 units', pct: 70, cls: '' },
+      { name: 'BCAA Drink',  sub: '20 / 30 units', pct: 67, cls: '' },
+      { name: 'Whey Shake',  sub: '12 / 40 units', pct: 30, cls: 'crit' },
+    ],
+    payments: [{ lbl: 'App Pay', pct: 71 }, { lbl: 'Card', pct: 29 }],
+    activity: [
+      { icon: '⚠️', title: 'Creatine expiry warning — 13 days', meta: 'WF-009 · Warning alert · Task assigned to manager', time: '06:04 AM' },
+      { icon: '📦', title: 'Whey Shake critically low stock', meta: 'WF-007 · 12 / 40 units · Auto-PO in draft', time: '05:00 AM' },
+    ],
+    ai: [
+      { tag: '⚠️ Warning', title: 'Creatine: markdown in 7 days if unsold', body: '14 units · Velocity 1 unit/day — 6 units projected unsold. Plan markdown at day 7.' },
+      { tag: '📦 Reorder', title: 'Whey Shake at 30% — reorder now', body: 'Current: 12 units · Reorder min: 20. Auto-PO for 40 units awaiting your approval.' },
+      { tag: '📈 Opportunity', title: 'Card payments above network avg (29%)', body: 'Consider running app-pay promotions to shift balance and reduce payment fees.' },
+    ]
+  },
+  makkah: {
+    name: 'Makkah Road',
+    meta: 'Makkah Al Mukarramah Road · 5 fridges online',
+    status: 'ok', statusText: 'All Clear',
+    sales: 'SAR 1,630', salesSub: 'Steady — newest branch',
+    skus: '32', alerts: '0', alertsSub: 'No active alerts',
+    writeoff: 'SAR 0', fridge: '5 / 5', fridgeSub: 'All units operational',
+    salesData: [14, 16, 18, 22, 20, 18, 22],
+    expiry: [
+      { name: 'Protein Bar Choc', batch: 'PBC-20260228-001', qty: 30, days: 29, risk: 8,  status: 'ok' },
+      { name: 'Whey Shake',       batch: 'WSH-20260225-002', qty: 20, days: 26, risk: 10, status: 'ok' },
+    ],
+    stock: [
+      { name: 'Protein Bar', sub: '46 / 60 units', pct: 77, cls: '' },
+      { name: 'Whey Shake',  sub: '20 / 40 units', pct: 50, cls: '' },
+      { name: 'Energy Bar',  sub: '32 / 40 units', pct: 80, cls: '' },
+      { name: 'BCAA Drink',  sub: '18 / 30 units', pct: 60, cls: '' },
+    ],
+    payments: [{ lbl: 'App Pay', pct: 84 }, { lbl: 'Card', pct: 16 }],
+    activity: [
+      { icon: '✅', title: 'Branch opened 3 weeks ago — all systems live', meta: 'All 15 workflows active · ERPNext syncing', time: '3 wks ago' },
+      { icon: '📈', title: 'Sales growing 12% week-on-week', meta: 'New branch ramp-up on track with forecast', time: 'This week' },
+    ],
+    ai: [
+      { tag: '✅ Healthy', title: 'No expiry risks — all batches fresh', body: 'Newest branch, freshest stock. All batches 26+ days remaining.' },
+      { tag: '📈 Ramp-Up', title: 'Sales on track — projected to hit SAR 2.5K', body: 'At current weekly growth (12%), this branch will reach network average by week 6.' },
+      { tag: '📦 Suggest', title: 'Add 3 more SKUs: Creatine, Recovery, Pre-Workout', body: 'These are top sellers at Riyadh branches. Recommend stocking to capture similar demand.' },
+    ]
+  }
+};
+
+function switchBranchById(id) {
+  // highlight sidebar button
+  document.querySelectorAll('.db-branch-btn').forEach(b => b.classList.remove('active'));
+  const btns = document.querySelectorAll('.db-branch-btn');
+  btns.forEach(b => {
+    if (b.getAttribute('onclick') && b.getAttribute('onclick').includes("'" + id + "'")) {
+      b.classList.add('active');
+    }
+  });
+  renderBranch(id);
+}
+
+function switchBranch(id, btn) {
+  document.querySelectorAll('.db-branch-btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  if (id === 'all') {
+    document.getElementById('view-all').style.display = '';
+    document.getElementById('view-branch').style.display = 'none';
+  } else {
+    renderBranch(id);
+  }
+}
+
+function renderBranch(id) {
+  const d = BRANCHES[id];
+  if (!d) return;
+
+  document.getElementById('view-all').style.display = 'none';
+  document.getElementById('view-branch').style.display = '';
+
+  // topbar
+  document.getElementById('branch-view-title').textContent = d.name;
+  document.getElementById('branch-view-meta').textContent = d.meta;
+  const pill = document.getElementById('branch-view-pill');
+  pill.textContent = d.statusText;
+  pill.className = 'db-status-pill ' + d.status;
+
+  // kpis
+  document.getElementById('b-sales').textContent = d.sales;
+  document.getElementById('b-sales-sub').textContent = d.salesSub;
+  document.getElementById('b-skus').textContent = d.skus;
+  const alertEl = document.getElementById('b-alerts');
+  alertEl.textContent = d.alerts;
+  alertEl.className = 'db-kpi-val ' + (d.status === 'ok' ? 'green' : d.status === 'crit' ? 'red' : 'accent');
+  document.getElementById('b-alerts-sub').textContent = d.alertsSub;
+  document.getElementById('b-writeoff').textContent = d.writeoff;
+  document.getElementById('b-writeoff').className = 'db-kpi-val ' + (d.writeoff === 'SAR 0' ? 'green' : 'red');
+  document.getElementById('b-fridge').textContent = d.fridge;
+  document.getElementById('b-fridge-sub').textContent = d.fridgeSub;
+
+  // expiry table
+  const tbody = document.getElementById('b-expiry-tbody');
+  tbody.innerHTML = d.expiry.map(e => {
+    const barPct = Math.min(100, Math.round((e.days / 30) * 100));
+    const numColor = e.status === 'urg' ? 'color:#CC2200' : e.status === 'warn' ? 'color:var(--accent)' : '';
+    return `<tr>
+      <td style="font-weight:600;">${e.name}</td>
+      <td style="color:var(--mid);font-size:10.5px;">${e.batch}</td>
+      <td>${e.qty}</td>
+      <td><div class="days-bar-wrap"><div class="days-bar"><div class="days-bar-fill ${e.status}" style="width:${barPct}%"></div></div><span class="days-num" style="${numColor}">${e.days}</span></div></td>
+      <td style="font-weight:700;${e.status==='urg'?'color:#CC2200':e.status==='warn'?'color:var(--accent)':''}">${e.status==='urg'?'Critical':e.status==='warn'?'Warning':'—'}</td>
+      <td><span class="exp-badge ${e.status}">${e.status==='urg'?'Critical':e.status==='warn'?'Warning':'Healthy'}</span></td>
+    </tr>`;
+  }).join('');
+
+  // stock grid
+  const sg = document.getElementById('b-stock-grid');
+  sg.innerHTML = d.stock.map(s => `
+    <div class="stock-item">
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <span class="stock-item-name">${s.name}</span>
+      </div>
+      <div class="stock-item-sub">${s.sub}</div>
+      <div class="stock-progress"><div class="stock-progress-fill ${s.cls}" style="width:${s.pct}%"></div></div>
+    </div>`).join('');
+
+  // mini sales chart
+  const maxS = Math.max(...d.salesData);
+  const sc = document.getElementById('b-sales-chart');
+  const days = ['Mon','Tue','Wed','Thu','Fri','Sat','Tod'];
+  sc.innerHTML = d.salesData.map((v, i) => {
+    const h = Math.round((v / maxS) * 60);
+    const isToday = i === 6;
+    return `<div class="mini-bar-col">
+      <div class="mini-bar ${isToday ? 'accent-fill' : 'filled'}" style="height:${h}px"></div>
+      <span class="mini-bar-label" style="${isToday ? 'color:var(--accent)' : ''}">${days[i]}</span>
+    </div>`;
+  }).join('');
+
+  // payment rows
+  const pr = document.getElementById('b-payment-rows');
+  pr.innerHTML = d.payments.map(p => `
+    <div class="payment-row">
+      <span class="payment-lbl">${p.lbl}</span>
+      <div class="payment-bar-outer"><div class="payment-bar-inner" style="width:${p.pct}%"></div></div>
+      <span class="payment-pct">${p.pct}%</span>
+    </div>`).join('');
+
+  // activity log
+  const al = document.getElementById('b-activity-log');
+  al.innerHTML = d.activity.map(a => `
+    <div class="recall-log-item">
+      <div class="recall-icon">${a.icon}</div>
+      <div class="recall-log-body">
+        <div class="recall-log-title">${a.title}</div>
+        <div class="recall-log-meta">${a.meta}</div>
+      </div>
+      <div class="recall-log-time">${a.time}</div>
+    </div>`).join('');
+
+  // AI recs
+  const ar = document.getElementById('b-ai-recs');
+  ar.innerHTML = d.ai.map(r => `
+    <div style="padding:16px;border:1px solid var(--light);border-radius:6px;cursor:default;transition:border-color 0.15s;" onmouseover="this.style.borderColor='var(--ink)'" onmouseout="this.style.borderColor='var(--light)'">
+      <div style="font-size:9px;font-weight:700;letter-spacing:1.5px;text-transform:uppercase;color:var(--accent);margin-bottom:6px;">${r.tag}</div>
+      <div style="font-size:12px;font-weight:600;color:var(--ink);margin-bottom:4px;line-height:1.4;">${r.title}</div>
+      <div style="font-size:11px;color:var(--mid);line-height:1.5;font-weight:400;">${r.body}</div>
+    </div>`).join('');
+}
+</script>
+</body>
+</html>
